@@ -259,6 +259,30 @@ Notes:
   plus the non-reentrant/FIFO `failedList` drain. The bounded-rebuild tests incur the production
   2 s backoff (observable-state assertions, not timing).
 
+### SVY-21895 — rest_ws body read after authorization + charset allowlist
+
+Covers the deferred body handling in `RestWSServlet` (plugin `com.servoy.extensions.plugins.rest_ws`): the
+request body of POST/PUT/PATCH (JSON, XML, text, form, binary and multipart) is read, buffered and decoded
+only after `checkAuthorization()` succeeded (deferred `BodyDecoder` invoked in `doWsService`), and
+request/part charsets go through the `checkCharset` allowlist (UTF-8, US-ASCII, ISO-8859-1, UTF-16,
+UTF-16BE, UTF-16LE, windows-1252; anything else is a 415 "Unsupported charset", value never echoed).
+
+| Test class | Package | Type | Runner |
+|-----------|---------|------|--------|
+| `RestWSServletAuthBeforeBodyTest` | `com.servoy.extensions.plugins.rest_ws.servlets` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter) + Mockito, same end-to-end setup as `RestWSServletTest` (real servlet, mocked headless client, commons-pool2 pool) | CI: surefire in the `test` phase (`**/*Test.java`). Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
+
+Notes:
+- Recording seams only, no logic in the fakes: a servlet subclass records the package-private
+  `checkAuthorization` / `decodeContent` / `decode` calls, a `RestWSPlugin` subclass hands out a
+  `JSONSerializerWrapper` that records `fromJSON` (and returns a marker object), the request input stream
+  counts every access/read, and a `RestWSClientPlugin` subclass records `setRequestResponseContents`.
+- Covers: 401 (with `WWW-Authenticate`) / 403 for POST, PUT, PATCH with zero body access and zero
+  deserialization; the happy path (decoded once, first ws_* argument, contents set and cleared); multipart
+  with failing and successful authorization; `checkCharset` accept/reject (`@ParameterizedTest`); 415 for a
+  disallowed request charset and for disallowed part charsets incl. the multipart form-field branch; the
+  call order (authorization, incl. `ws_authenticate`, before any body access); GET/DELETE unchanged.
+- Bodies are neutral (`{}`), only charset names are used as test input.
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 
