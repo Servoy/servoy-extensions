@@ -24,7 +24,7 @@
         </repository>
     </repositories>
     <properties>
-        <tycho.version>5.0.3</tycho.version>
+        <tycho.version>5.0.4</tycho.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
@@ -37,23 +37,23 @@
         <servoy-local.url>${project.baseUri}/target/repository/</servoy-local.url>
         <scribejava.version>8.3.3</scribejava.version>
         <SerialComm.version>2.11.4</SerialComm.version>
-        <amqp.version>5.34.0</amqp.version>
-        <io.netty>4.2.17.Final</io.netty>
+        <amqp.version>5.38.0</amqp.version>
+        <io.netty>4.2.21.Final</io.netty>
         <doc.version>1.9.0</doc.version>
         <commons.io.version>2.22.0</commons.io.version>
     	<commons.pool.version>2.13.1</commons.pool.version>
     	<commons.text.version>1.15.0</commons.text.version>
-    	<httpclient.version>5.6.4</httpclient.version>
+    	<httpclient.version>5.6.5</httpclient.version>
         <httpcore.version>5.4.3</httpcore.version>
         <pdfbox.version>3.0.8</pdfbox.version>
         <fontbox.version>3.0.8</fontbox.version>
-        <jwt.version>4.6.0</jwt.version>
-        <jwks.version>0.24.1</jwks.version>
-        <jackson.version>2.22.2</jackson.version>
-        <jackson-annotations.version>2.22</jackson-annotations.version>
-        <metadataextractor.version>2.21.0</metadataextractor.version>
-        <bcprov-jdk18on.version>1.85.2</bcprov-jdk18on.version>
-        <bcmail-jdk18on.version>1.85</bcmail-jdk18on.version>
+        <jwt.version>4.6.2</jwt.version>
+        <jwks.version>0.24.2</jwks.version>
+        <jackson.version>2.23.0</jackson.version>
+        <jackson-annotations.version>2.23</jackson-annotations.version>
+        <metadataextractor.version>2.22.0</metadataextractor.version>
+        <bcprov-jdk18on.version>1.87</bcprov-jdk18on.version>
+        <bcmail-jdk18on.version>1.87</bcmail-jdk18on.version>
         <xmpcore.version>6.1.11</xmpcore.version>
         <rhino.version>1.9.1.s5</rhino.version>
         <tsaUrl>http://timestamp.digicert.com</tsaUrl>
@@ -105,7 +105,7 @@
                 <plugins>
                     <plugin>
                         <artifactId>maven-clean-plugin</artifactId>
-                        <version>3.4.0</version>
+                        <version>3.5.0</version>
                         <configuration>
                           <filesets>
                             <fileset>
@@ -123,7 +123,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-toolchains-plugin</artifactId>
-                        <version>3.2.0</version>
+                        <version>3.3.0</version>
                         <executions>
                             <execution>
                                 <goals>
@@ -142,7 +142,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-dependency-plugin</artifactId>
-                        <version>3.10.0</version>
+                        <version>3.11.0</version>
                         <executions>
                             <execution>
                                 <id>unpack</id>
@@ -271,7 +271,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
-                <version>2.18.0</version>
+                <version>2.25.3</version>
                 <configuration>
                     <allowMajorUpdates>${allowMajorUpdates}</allowMajorUpdates>
                     <allowMinorUpdates>${allowMinorUpdates}</allowMinorUpdates>
@@ -283,7 +283,7 @@
             </plugin>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.13.0</version>
+                <version>3.16.0</version>
             </plugin>
             <!-- Run the unit tests (JUnit 6 / Jupiter) in this module's test phase, which is
                  BEFORE package/verify sign the jar, so the tests run against the plain unsigned
@@ -291,7 +291,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.2</version>
+                <version>3.6.1</version>
                 <configuration>
                     <includes>
                         <include>**/*Test.java</include>
@@ -302,7 +302,7 @@
                     <dependency>
                         <groupId>org.apache.maven.surefire</groupId>
                         <artifactId>surefire-junit-platform</artifactId>
-                        <version>3.5.2</version>
+                        <version>3.6.1</version>
                     </dependency>
                 </dependencies>
             </plugin>
@@ -335,7 +335,7 @@
             </plugin>
             <plugin>
                 <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
+                <version>3.2.0</version>
                 <executions>
                     <execution>
                         <id>build runtime jars</id>
@@ -497,7 +497,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.10.0</version>
+                <version>3.11.0</version>
                 <executions>
                    <execution>
                         <id>copy-rabbitmq</id>
@@ -2470,7 +2470,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.4.2</version>
+                <version>3.5.1</version>
                 <executions>
                     <execution>
                         <id>plugins_beans</id>
@@ -2546,13 +2546,13 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.23.0</version>
+            <version>5.25.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-junit-jupiter</artifactId>
-            <version>5.23.0</version>
+            <version>5.25.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
