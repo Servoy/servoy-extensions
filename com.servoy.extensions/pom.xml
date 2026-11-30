@@ -293,6 +293,9 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
                 <configuration>
+                    <!-- Tests assert on the English messages; pin the JVM locale so a local build on a
+                         non-English OS (e.g. nl) behaves the same as Jenkins. @{argLine} keeps the JaCoCo agent. -->
+                    <argLine>@{argLine} -Duser.language=en -Duser.country=US</argLine>
                     <includes>
                         <include>**/*Test.java</include>
                     </includes>
