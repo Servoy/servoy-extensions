@@ -16,24 +16,19 @@
  */
 package com.servoy.extensions.plugins.images;
 
-import java.awt.Window;
 import java.io.File;
 
 import javax.imageio.ImageIO;
 
 import com.servoy.extensions.plugins.file.JSFile;
 import com.servoy.j2db.documentation.ServoyDocumented;
-import com.servoy.j2db.plugins.IClientPluginAccess;
-import com.servoy.j2db.plugins.IRuntimeWindow;
-import com.servoy.j2db.plugins.ISmartRuntimeWindow;
 import com.servoy.j2db.scripting.IReturnedTypesProvider;
 import com.servoy.j2db.scripting.IScriptable;
-import com.servoy.j2db.util.gui.SnapShot;
 
 /**
  * <p>The <code>images</code> plugin enables manipulation of image resources in Servoy scripting.
  * It provides functionality to retrieve image objects from various sources like files, byte arrays,
- * beans, applets, or form elements. These image objects can then be processed further, such as
+ * These image objects can then be processed further, such as
  * resizing or retrieving metadata like dimensions and content types.</p>
  *
  * @author jcompagner
@@ -68,61 +63,19 @@ public class ImageProvider implements IScriptable, IReturnedTypesProvider
 		return new Class[] { JSImage.class };
 	}
 
-	/**
-	 * Creates a javascript image from the given bean/applet/form_element.
-	 *
-	 * @deprecated Replaced by {@link #getImage(Object)}
-	 *
-	 * @param obj bean/imageObj/element
-	 */
-	@Deprecated
-	public JSImage js_createJPGImage(Object obj)
-	{
-		IClientPluginAccess access = plugin.getClientPluginAccess();
-		IRuntimeWindow runtimeWindow = access.getCurrentRuntimeWindow();
-		Window currentWindow = null;
-		if (runtimeWindow instanceof ISmartRuntimeWindow) currentWindow = ((ISmartRuntimeWindow)runtimeWindow).getWindow();
-		return js_getImage(SnapShot.createJPGImage(currentWindow, obj, -1, -1));
-	}
-
-
-	/**
-	 * @deprecated Replaced by {@link #getImage(Object)}
-	 *
-	 * @clonedesc js_createJPGImage(Object)
-	 * @sampleas js_createJPGImage(Object)
-	 *
-	 * @param object bean/imageObj/element
-	 * @param width
-	 * @param height
-	 */
-	@Deprecated
-	public JSImage js_createJPGImage(Object object, int width, int height)
-	{
-		IClientPluginAccess access = plugin.getClientPluginAccess();
-		IRuntimeWindow runtimeWindow = access.getCurrentRuntimeWindow();
-		Window currentWindow = null;
-		if (runtimeWindow instanceof ISmartRuntimeWindow) currentWindow = ((ISmartRuntimeWindow)runtimeWindow).getWindow();
-		return js_getImage(SnapShot.createJPGImage(currentWindow, object, width, height));
-	}
 
 	/**
 	 * Get a javascript image/resource object for the given file/bytearray/bean/applet/form_element.
 	 *
 	 * @sample
-	 * var image = plugins.images.getImage(byteArray);
+	 * var image = plugins.images.getImage(byteArray_or_File);
 	 * var height = image.getHeight();
 	 * var contentType = image.getContentType();
 	 * var scaled_image = image.resize(30, 30);
 	 *
-	 * var snapshot_image = plugins.images.getImage(forms.companyReports.elements.employeesChartBean);
-	 * var tempFile = plugins.file.createTempFile('bean_snapshot','.jpg')
-	 * plugins.file.writeFile(tempFile, snapshot_image.getData())
-	 * application.setStatusText('Wrote file: '+tempFile)
+	 * @param object file/byte_array
 	 *
-	 * @param object file/byte_array/bean/applet/form_element
-	 *
-	 * @return a JSImage object for the given file, byte array, bean, applet, or form element.
+	 * @return a JSImage object for the given file, byte array.
 	 */
 	public JSImage js_getImage(Object object)
 	{
@@ -149,10 +102,7 @@ public class ImageProvider implements IScriptable, IReturnedTypesProvider
 			return new JSImage((byte[])object);
 		}
 
-		IClientPluginAccess access = plugin.getClientPluginAccess();
-		IRuntimeWindow runtimeWindow = access.getCurrentRuntimeWindow();
-		Window currentWindow = null;
-		if (runtimeWindow instanceof ISmartRuntimeWindow) currentWindow = ((ISmartRuntimeWindow)runtimeWindow).getWindow();
-		return new JSImage(SnapShot.createJPGImage(currentWindow, object, -1, -1));
+		plugin.getClientPluginAccess().reportWarningInStatus("could not generate a JSImage of input: " + object);
+		return null;
 	}
 }

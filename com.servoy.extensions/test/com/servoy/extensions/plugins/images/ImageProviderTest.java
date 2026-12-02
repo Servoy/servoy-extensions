@@ -16,14 +16,12 @@
  */
 package com.servoy.extensions.plugins.images;
 
-import static com.servoy.extensions.plugins.images.JSImageTest.halves;
 import static com.servoy.extensions.plugins.images.JSImageTest.png;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Files;
@@ -105,27 +103,6 @@ public class ImageProviderTest
 		assertNull(provider.js_getImage(tmp.resolve("missing.png").toString()).js_getData());
 		assertNull(provider.js_getImage(empty.toFile()).js_getData());
 		assertNull(provider.js_getImage(Integer.valueOf(1)).js_getData());
-	}
-
-	@Test
-	public void aJavaImageIsConverted() throws Exception
-	{
-		JSImage image = provider.js_getImage(halves());
-		JSImage deprecated = provider.js_createJPGImage(halves());
-
-		// current behaviour (bug): SnapShot.createJPGImage asks ImageIO for a writer of "image/jpg", which does not
-		// exist (the mime type is image/jpeg), so the "jpg" image falls back to png
-		assertEquals("image/png", image.js_getContentType());
-		assertEquals(40, image.js_getWidth());
-		assertEquals("image/png", deprecated.js_getContentType());
-	}
-
-	@Test
-	public void scalingAJavaImageNeedsASmartClientWindow()
-	{
-		// current behaviour: the scaled snapshot needs the window of a smart client as image observer, without
-		// one (NG, headless) it fails in the java MediaTracker
-		assertThrows(NullPointerException.class, () -> provider.js_createJPGImage(halves(), 20, 10));
 	}
 
 	@Test
