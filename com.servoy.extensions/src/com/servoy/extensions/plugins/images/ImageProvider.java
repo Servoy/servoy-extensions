@@ -97,12 +97,13 @@ public class ImageProvider implements IScriptable, IReturnedTypesProvider
 			}
 		}
 
+
 		if (object instanceof byte[])
 		{
 			return new JSImage((byte[])object);
 		}
 
 		plugin.getClientPluginAccess().reportWarningInStatus("could not generate a JSImage of input: " + object);
-		return null;
+		return new JSImage();
 	}
 }
