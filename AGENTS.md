@@ -314,6 +314,28 @@ Notes:
 - A new Serializable class in `com.servoy.j2db.dataprocessing` makes `BroadcastObjectInputFilterDriftTest` fail with the class list: add the exact name to the allow list (and a round-trip test) or to `NOT_SENT` with a reason.
 - `BufferedDataSet(String[], List)` keeps the given list, so a producer that passes `List.of`/`Arrays.asList` is dropped by the receiver (only `SafeArrayList`/`ArrayList` are allowed); `DataNotifyBroadCasterInitializeTest` was adjusted to use an `ArrayList` for that reason.
 
+### SVY-21868 — oauth plugin: FRAPPE provider, responseMode redirect url, debug url, reflection errors, landing servlet
+
+Covers the five fixes in `com.servoy.extensions.plugins.oauth`: `OAuthProviders.FRAPPE` can be built (`FrappeApi.instance(domain)`, a null/blank domain
+throws "The FRAPPE provider needs a domain, set it with serviceBuilder.domain(...)"), `responseMode("fragment")` (any case) sends the redirect url through
+`servoy-service/oauth` (`"query"` keeps the plain url), `getUsedAuthorizationURL(String)` only builds the scribejava service (no callback, executor,
+`showURL`, global methods, refresh or client credentials call), `CustomApiBuilder.withAccessTokenExtractor`/`withClientAuthentication` throw the plugin
+message instead of `ClassNotFoundException`/`NoSuchMethodException`, and `OAuthLandingServlet.doGet` answers 404 without path info.
+
+| Test class | Type | Covers |
+|-----------|------|--------|
+| `OAuthProviderTest` | Plain JUnit 6 + Mockito | every provider constant creatable (`everyProviderConstantCanBeCreated` has no failing constant), `frappeNeedsADomain` (null/empty/blank), `frappeUsesTheDomain` (token and authorization urls), responseMode fragment / `Fragment` (landing servlet url) and query / `QUERY` (plain url) redirect url, invalid mode still throws |
+| `OAuthServiceBuilderTest` | Plain JUnit 6 + Mockito | debug url for a provider without callback and without side effects (executor, `showURL`, global methods), with `responseMode("fragment")` (landing servlet redirect url), with refresh token + client credentials (`FakeHttpClient` records no request), invalid api, FRAPPE with/without domain |
+| `CustomApiBuilderTest` | Plain JUnit 6 | unknown class and class without `instance()` give the exact plugin message and the plain `Exception` type, for both methods |
+| `OAuthLandingServletTest` | Plain JUnit 6 + Mockito | no path info: `sendError(404)`, no writer, no content type; requests with path info unchanged |
+
+Notes:
+- FRAPPE urls are `<domain>/api/method/frappe.integrations.oauth2.authorize` and `.get_token` (`FrappeApi.instance(String)`, scribejava 8.3.3).
+- `responseMode("fragment")` changes the registered redirect url to `.../servoy-service/oauth/solutions/<solution>/m/<deeplink>` (release note); this is
+  what the javadoc and `isFragmentResponse()` already described, only the assignment of the field was missing.
+- The precedence in `isFragmentResponse()` is intentionally unchanged: a `token`/`id_token` response type uses the landing servlet url, also with
+  `responseMode("query")`. Letting an explicit mode win was rejected as a breaking change.
+
 ### SVY-21867 — JWT shared secret no longer copied to JVM system properties
 
 Covers `JWTServer.initialize()` (plugin `com.servoy.extensions.plugins.jwt`): the `jwt.*` server settings, incl.

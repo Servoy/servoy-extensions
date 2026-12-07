@@ -123,17 +123,21 @@ public class CustomApiBuilder
 	@JSFunction
 	public CustomApiBuilder withAccessTokenExtractor(String accessTokenExtractor) throws Exception
 	{
-		Class< ? > clazz = Class.forName(accessTokenExtractor);
-		Method instance = clazz.getDeclaredMethod("instance");
-		if (instance != null && TokenExtractor.class.isAssignableFrom(clazz))
+		try
 		{
-			tokenExtractor = (TokenExtractor<OAuth2AccessToken>)instance.invoke(null, (Object[])null);
+			Class< ? > clazz = Class.forName(accessTokenExtractor);
+			if (TokenExtractor.class.isAssignableFrom(clazz))
+			{
+				Method instance = clazz.getDeclaredMethod("instance");
+				tokenExtractor = (TokenExtractor<OAuth2AccessToken>)instance.invoke(null, (Object[])null);
+				return this;
+			}
 		}
-		else
+		catch (ReflectiveOperationException e)
 		{
-			throw new Exception("'" + accessTokenExtractor + "' extractor was not found or is not a Token Extractor");
+			// fall through to the plugin message
 		}
-		return this;
+		throw new Exception("'" + accessTokenExtractor + "' extractor was not found or is not a Token Extractor");
 	}
 
 	/**
@@ -146,17 +150,21 @@ public class CustomApiBuilder
 	@JSFunction
 	public CustomApiBuilder withClientAuthentication(String clientAuthentication) throws Exception
 	{
-		Class< ? > clazz = Class.forName(clientAuthentication);
-		Method instance = clazz.getDeclaredMethod("instance");
-		if (instance != null && ClientAuthentication.class.isAssignableFrom(clazz))
+		try
 		{
-			_clientAuthentication = (ClientAuthentication)instance.invoke(null, (Object[])null);
+			Class< ? > clazz = Class.forName(clientAuthentication);
+			if (ClientAuthentication.class.isAssignableFrom(clazz))
+			{
+				Method instance = clazz.getDeclaredMethod("instance");
+				_clientAuthentication = (ClientAuthentication)instance.invoke(null, (Object[])null);
+				return this;
+			}
 		}
-		else
+		catch (ReflectiveOperationException e)
 		{
-			throw new Exception("'" + clientAuthentication + "' was not found or is not a client authentication type");
+			// fall through to the plugin message
 		}
-		return this;
+		throw new Exception("'" + clientAuthentication + "' was not found or is not a client authentication type");
 	}
 
 	public DefaultApi20 build()

@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 
 import org.mozilla.javascript.annotations.JSFunction;
 
+import com.github.scribejava.apis.FrappeApi;
 import com.github.scribejava.apis.MicrosoftAzureActiveDirectory20Api;
 import com.github.scribejava.core.builder.ServiceBuilder;
 import com.github.scribejava.core.builder.api.DefaultApi20;
@@ -208,6 +209,10 @@ public class OAuthProvider implements IScriptable, IReturnedTypesProvider
 				return tenant != null ? MicrosoftAzureActiveDirectory20Api.custom(tenant) : MicrosoftAzureActiveDirectory20Api.instance();
 			case OAuthProviders.OKTA :
 				return OktaApi.custom(domain);
+			case OAuthProviders.FRAPPE :
+				if (domain == null || domain.trim().isEmpty())
+					throw new Exception("The FRAPPE provider needs a domain, set it with serviceBuilder.domain(...)");
+				return FrappeApi.instance(domain);
 			default :
 				try
 				{

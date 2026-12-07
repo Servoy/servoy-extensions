@@ -17,9 +17,10 @@
 package com.servoy.extensions.plugins.oauth;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -88,9 +89,16 @@ public class OAuthLandingServletTest
 	}
 
 	@Test
-	public void aRequestWithoutPathInfoFails()
+	public void aRequestWithoutPathInfoIsNotFound() throws Exception
 	{
-		// current behaviour (bug): getPathInfo() is used before its null check
-		assertThrows(NullPointerException.class, () -> get("https", 443, null, null));
+		HttpServletRequest request = mock(HttpServletRequest.class);
+		when(request.getPathInfo()).thenReturn(null);
+		HttpServletResponse response = mock(HttpServletResponse.class);
+
+		servlet.doGet(request, response);
+
+		verify(response).sendError(HttpServletResponse.SC_NOT_FOUND);
+		verify(response, never()).getWriter();
+		verify(response, never()).setContentType(anyString());
 	}
 }
