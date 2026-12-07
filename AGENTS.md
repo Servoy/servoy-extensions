@@ -314,6 +314,21 @@ Notes:
 - A new Serializable class in `com.servoy.j2db.dataprocessing` makes `BroadcastObjectInputFilterDriftTest` fail with the class list: add the exact name to the allow list (and a round-trip test) or to `NOT_SENT` with a reason.
 - `BufferedDataSet(String[], List)` keeps the given list, so a producer that passes `List.of`/`Arrays.asList` is dropped by the receiver (only `SafeArrayList`/`ArrayList` are allowed); `DataNotifyBroadCasterInitializeTest` was adjusted to use an `ArrayList` for that reason.
 
+### SVY-21867 — JWT shared secret no longer copied to JVM system properties
+
+Covers `JWTServer.initialize()` (plugin `com.servoy.extensions.plugins.jwt`): the `jwt.*` server settings, incl.
+the shared HMAC secret `jwt.secret.password`, must not be copied into `System` properties. The secret is only
+served through `IJWTService.getSecret(clientID)`.
+
+| Test class | Package | Type | Runner |
+|-----------|---------|------|--------|
+| `JWTServerTest` | `com.servoy.extensions.plugins.jwt` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter) + Mockito | CI: surefire in the `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
+
+Notes:
+- `initializeDoesNotCopyJwtSettingsToSystemProperties` asserts no `jwt.*` (nor other) setting becomes a system
+  property; `initializeSurvivesAFailingRemoteServiceRegistration` asserts no system property and that
+  `getSecret` still serves a connected NG client. The `getSecret` tests are unchanged.
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 

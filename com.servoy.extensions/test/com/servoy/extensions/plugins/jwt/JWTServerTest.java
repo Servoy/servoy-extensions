@@ -89,15 +89,15 @@ public class JWTServerTest
 	}
 
 	@Test
-	public void initializeCopiesNonBlankJwtSettingsToSystemProperties() throws Exception
+	public void initializeDoesNotCopyJwtSettingsToSystemProperties() throws Exception
 	{
-		settings.setProperty(EXTRA_KEY, "  ");
+		settings.setProperty(EXTRA_KEY, "extra");
 		settings.setProperty("other.key", "x");
 
 		server.initialize(serverAccess);
 
-		assertEquals("s3cret", System.getProperty(SECRET_KEY));
-		assertNull(System.getProperty(EXTRA_KEY));
+		assertNull(System.getProperty(SECRET_KEY));
+		assertNull(System.getProperty(EXTRA_KEY), "non-secret jwt.* setting must not be copied either");
 		assertNull(System.getProperty("other.key"));
 	}
 
@@ -105,8 +105,11 @@ public class JWTServerTest
 	public void initializeSurvivesAFailingRemoteServiceRegistration() throws Exception
 	{
 		doThrow(new RemoteException("rmi down")).when(serverAccess).registerRemoteService(anyString(), any());
+		IClientInformation ng = client("ng-1", IApplication.NG_CLIENT);
+		when(serverAccess.getConnectedClients()).thenReturn(new IClientInformation[] { ng });
 		server.initialize(serverAccess);
-		assertEquals("s3cret", System.getProperty(SECRET_KEY));
+		assertNull(System.getProperty(SECRET_KEY));
+		assertEquals("s3cret", server.getSecret("ng-1"));
 	}
 
 	@Test
