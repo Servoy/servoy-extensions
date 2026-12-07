@@ -40,12 +40,14 @@ import java.util.Arrays;
 import java.util.Date;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.servoy.j2db.plugins.IAllWebClientPluginAccess;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 import com.servoy.j2db.plugins.IUploadData;
 
+@ExtendWith(SymlinkSupport.JunctionCleanup.class)
 public class JSFileTest
 {
 	private static final byte[] PDF = "%PDF-1.4 body".getBytes(StandardCharsets.US_ASCII);
@@ -373,6 +375,115 @@ public class JSFileTest
 		assertNull(withoutFolder.js_convertToRemote(fileName));
 		// before the fix the copy ended up relative to the working directory
 		assertFalse(new File(fileName).exists());
+	}
+
+	// --- SVY-21860: convertToRemote stays inside the server folder ---
+
+	@Test
+	public void convertToRemoteWithDotDotIsRejectedAndWritesNothingOutside() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Path outside = SymlinkSupport.outsideArea(tempDir);
+		JSFile local = new JSFile(Files.write(tempDir.resolve("src.txt"), "content".getBytes(StandardCharsets.UTF_8)).toFile(),
+			accessWithServerFolder(main));
+
+		for (String target : new String[] { "/../x", "/../outsidearea/marker.txt", "/a/../../outsidearea/new.txt", "../x" })
+		{
+			SecurityException e = assertThrows(SecurityException.class, () -> local.js_convertToRemote(target), target);
+			assertEquals(SymlinkSupport.MESSAGE, e.getMessage());
+		}
+
+		assertTrue(SymlinkSupport.markerIntact(outside));
+		assertArrayEquals(new String[] { "marker.txt" }, outside.toFile().list());
+		assertFalse(tempDir.resolve("x").toFile().exists());
+		assertEquals(0, main.list().length);
+	}
+
+	@Test
+	public void convertToRemoteThroughAnOutsideSymlinkIsRejectedAndWritesNothingOutside() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Path outside = SymlinkSupport.outsideArea(tempDir);
+		SymlinkSupport.directoryLink(main.toPath().resolve("link"), outside);
+		JSFile local = new JSFile(Files.write(tempDir.resolve("src.txt"), "content".getBytes(StandardCharsets.UTF_8)).toFile(),
+			accessWithServerFolder(main));
+
+		assertThrows(SecurityException.class, () -> local.js_convertToRemote("/link/x"));
+		assertThrows(SecurityException.class, () -> local.js_convertToRemote("/link/marker.txt")); // would overwrite the outside file
+
+		assertTrue(SymlinkSupport.markerIntact(outside));
+		assertArrayEquals(new String[] { "marker.txt" }, outside.toFile().list());
+	}
+
+	@Test
+	public void convertToRemoteWithDotDotThatStaysInsideStillWorks() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		JSFile local = new JSFile(Files.write(tempDir.resolve("src.txt"), "content".getBytes(StandardCharsets.UTF_8)).toFile(),
+			accessWithServerFolder(main));
+
+		JSFile remote = local.js_convertToRemote("/a/../b.txt");
+
+		assertEquals("/b.txt", remote.js_getAbsolutePath());
+		assertEquals("content", Files.readString(main.toPath().resolve("b.txt")));
+	}
+
+	@Test
+	public void convertToRemoteThroughAnInsideSymlinkStillWorks() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Files.createDirectory(main.toPath().resolve("real"));
+		SymlinkSupport.directoryLink(main.toPath().resolve("alias"), main.toPath().resolve("real"));
+		JSFile local = new JSFile(Files.write(tempDir.resolve("src.txt"), "content".getBytes(StandardCharsets.UTF_8)).toFile(),
+			accessWithServerFolder(main));
+
+		local.js_convertToRemote("/alias/c.txt");
+
+		assertEquals("content", Files.readString(main.toPath().resolve("real/c.txt")));
+	}
+
+	@Test
+	public void toStringOfARemoteEntryOutsideTheServerFolderDoesNotThrow() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Path outside = SymlinkSupport.outsideArea(tempDir);
+		SymlinkSupport.directoryLink(main.toPath().resolve("link"), outside);
+		JSFile entry = new JSFile(new RemoteFile(new File(main, "link/marker.txt"), main, null), null);
+
+		String text = entry.toString();
+
+		assertEquals("JSFile[name:/link/marker.txt,contenttype:null]", text);
+		assertTrue(SymlinkSupport.markerIntact(outside));
+	}
+
+	@Test
+	public void toStringOfARemoteEntryReachedWithDotDotDoesNotThrow() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Path outside = SymlinkSupport.outsideArea(tempDir);
+		JSFile entry = new JSFile(new RemoteFile(new File(main, "../outsidearea/marker.txt"), main, null), null);
+
+		String text = entry.toString(); // the SecurityException of getContentType() is caught
+
+		assertTrue(text.startsWith("JSFile[name:"), text);
+		assertTrue(text.endsWith(",contenttype:null]"), text);
+		assertTrue(SymlinkSupport.markerIntact(outside));
+	}
+
+	@Test
+	public void deleteAndOtherDiskMethodsOfARemoteEntryReachedWithDotDotAreRejected() throws Exception
+	{
+		File main = Files.createDirectory(tempDir.resolve("server")).toFile();
+		Path outside = SymlinkSupport.outsideArea(tempDir);
+		JSFile entry = new JSFile(new RemoteFile(new File(main, "../outsidearea/marker.txt"), main, null), null);
+
+		assertThrows(SecurityException.class, entry::js_deleteFile);
+		assertThrows(SecurityException.class, entry::js_exists);
+		assertThrows(SecurityException.class, entry::jsFunction_getBytes);
+		assertThrows(SecurityException.class, () -> entry.js_setBytes(new byte[] { 1 }, true));
+
+		assertTrue(SymlinkSupport.markerIntact(outside));
+		assertArrayEquals(new String[] { "marker.txt" }, outside.toFile().list());
 	}
 
 	@Test

@@ -65,23 +65,40 @@ public class RemoteFile extends AbstractFile
 	}
 
 	/**
+	 * Every method that touches the disk calls this first (outside any try block, so the exception is never swallowed or wrapped).
+	 *
+	 * @throws SecurityException if the file is not the main folder or below it (also through symbolic links), or there is no main folder
+	 */
+	@SuppressWarnings("nls")
+	private void checkInside()
+	{
+		if (!FilePluginUtils.checkParentFile(file, mainFolder))
+		{
+			throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
+		}
+	}
+
+	/**
 	 * @throws UnsupportedMethodException
 	 */
 	@Override
 	public boolean createNewFile() throws IOException
 	{
+		checkInside();
 		return file.createNewFile();
 	}
 
 	@Override
 	public boolean mkdir()
 	{
+		checkInside();
 		return file.mkdir();
 	}
 
 	@Override
 	public boolean mkdirs()
 	{
+		checkInside();
 		return file.mkdirs();
 	}
 
@@ -91,6 +108,7 @@ public class RemoteFile extends AbstractFile
 	@Override
 	public boolean setLastModified(long time)
 	{
+		checkInside();
 		return file.setLastModified(time);
 	}
 
@@ -100,7 +118,25 @@ public class RemoteFile extends AbstractFile
 	@Override
 	public boolean setReadOnly()
 	{
+		checkInside();
 		return file.setReadOnly();
+	}
+
+	/**
+	 * Deletes the file (or the link itself when it is a symbolic link). A final component that is a symbolic link is judged on its real target:
+	 * a link pointing out of the default folder is rejected.
+	 *
+	 * @throws SecurityException if the file is not inside the default folder
+	 */
+	@SuppressWarnings("nls")
+	@Override
+	public boolean delete()
+	{
+		if (!FilePluginUtils.checkParentFile(file, mainFolder))
+		{
+			throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
+		}
+		return file.delete();
 	}
 
 	@SuppressWarnings("nls")
@@ -110,9 +146,15 @@ public class RemoteFile extends AbstractFile
 		{
 			throw new IllegalArgumentException("The renameTo() parameter must be an absolute server path (starting with '/')");
 		}
+		// resolved outside the try block: the SecurityException must reach the script and not be wrapped
+		File dest = FilePluginUtils.resolveInside(mainFolder, destPath);
+		// the source can have been reached through a symbolic link that was created after this RemoteFile was handed out
+		if (!FilePluginUtils.checkParentFile(file, mainFolder))
+		{
+			throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
+		}
 		try
 		{
-			File dest = new File(mainFolder, destPath);
 			boolean result = false;
 			if (!dest.exists() || dest.delete())
 			{
@@ -184,6 +226,7 @@ public class RemoteFile extends AbstractFile
 	@SuppressWarnings("nls")
 	public byte[] getBytes()
 	{
+		checkInside();
 		try
 		{
 			if (file.exists() && !file.isDirectory()) return Utils.getFileContent(file);
@@ -195,9 +238,18 @@ public class RemoteFile extends AbstractFile
 		return null;
 	}
 
+	/**
+	 * True if the given file (an element found below this file) is inside the default folder, also through symbolic links.
+	 */
+	boolean contains(File f)
+	{
+		return FilePluginUtils.checkParentFile(f, mainFolder);
+	}
+
 	@Override
 	public String getContentType()
 	{
+		checkInside();
 		return AbstractFile.getContentType(file);
 	}
 
@@ -205,6 +257,7 @@ public class RemoteFile extends AbstractFile
 	@Override
 	public IAbstractFile[] listFiles()
 	{
+		checkInside();
 		if (file.isDirectory())
 		{
 			try
@@ -224,6 +277,7 @@ public class RemoteFile extends AbstractFile
 	@Override
 	public String[] list()
 	{
+		checkInside();
 		if (file.isDirectory())
 		{
 			try
@@ -268,6 +322,7 @@ public class RemoteFile extends AbstractFile
 	@Override
 	public boolean exists()
 	{
+		checkInside();
 		return file.exists();
 	}
 
@@ -278,6 +333,7 @@ public class RemoteFile extends AbstractFile
 	 */
 	public boolean setBytes(byte[] bytes, boolean createFile)
 	{
+		checkInside();
 		if (bytes != null && (exists() || createFile))
 		{
 			OutputStream out = null;
@@ -313,15 +369,23 @@ public class RemoteFile extends AbstractFile
 		return false;
 	}
 
+	/**
+	 * Gives out the raw file, so every consumer (JSFile.getFile, FileProvider, the AbstractFile metadata methods like isDirectory/size/lastModified)
+	 * reaches the disk through it: it is checked first (also through symbolic links).
+	 *
+	 * @throws SecurityException if the file is not inside the default folder
+	 */
 	@Override
 	public File getFile()
 	{
+		checkInside();
 		return file;
 	}
 
 	@Override
 	public InputStream getInputStream()
 	{
+		checkInside();
 		try
 		{
 			return new BufferedInputStream(new FileInputStream(file));
@@ -350,6 +414,7 @@ public class RemoteFile extends AbstractFile
 	public RemoteFile[] getFolderContent(final String[] fileFilter, final int filesOption,
 		final int visibleOption, final int lockedOption)
 	{
+		checkInside();
 		if (file.isDirectory())
 		{
 			final List<RemoteFile> list = new ArrayList<RemoteFile>();

@@ -469,7 +469,7 @@ public class JSFile implements IScriptable, IJavaScriptType, IFile
 			Debug.error("Cannot convert '" + this + "' to a remote file, the default folder of the file server is not available"); //$NON-NLS-1$ //$NON-NLS-2$
 			return null;
 		}
-		File destFile = new File(mainFolder, fileName);
+		File destFile = FilePluginUtils.resolveInside(mainFolder, fileName); // throws SecurityException when outside of the default folder
 
 		// a missing source results in an empty remote file, the source itself is not created
 		InputStream is = file.exists() ? getInputStream() : null;
@@ -611,7 +611,16 @@ public class JSFile implements IScriptable, IJavaScriptType, IFile
 			return file.toString();
 		}
 		String fName = file.getAbsolutePath() != null ? file.getAbsolutePath() : (file.getName() != null ? file.getName() : ""); //$NON-NLS-1$
-		return "JSFile[name:" + fName + ",contenttype:" + file.getContentType() + "]"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		String contentType = null;
+		try
+		{
+			contentType = file.getContentType();
+		}
+		catch (SecurityException e)
+		{
+			// toString must never throw, a remote file outside the default folder has no content type to show
+		}
+		return "JSFile[name:" + fName + ",contenttype:" + contentType + "]"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 
 	}
 
