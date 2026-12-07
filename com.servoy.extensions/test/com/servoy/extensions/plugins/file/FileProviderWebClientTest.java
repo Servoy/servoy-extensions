@@ -16,6 +16,7 @@
  */
 package com.servoy.extensions.plugins.file;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -264,14 +265,64 @@ public class FileProviderWebClientTest
 		assertEquals("path", provider.js_readTXTFile(f.getPath(), "UTF-8"));
 	}
 
-	@Test
-	public void readFileOfAJSFileReturnsAllBytes() throws Exception
-	{
-		JSFile f = new JSFile(write("b.bin", new byte[] { 1, 2, 3 }), web);
+	private static final byte[] FIVE = { 1, 2, 3, 4, 5 };
 
-		// the size is ignored for a JSFile in the web client
-		assertArrayEquals(new byte[] { 1, 2, 3 }, provider.js_readFile(f, 1));
-		assertArrayEquals(new byte[] { 1, 2, 3 }, provider.js_readFile(f));
+	/** size smaller than, equal to and larger than the length, 0, negative and the no-size overload for any kind of JSFile */
+	private void assertReadHonoursTheSize(JSFile f)
+	{
+		assertAll(
+			() -> assertArrayEquals(new byte[] { 1, 2 }, provider.js_readFile(f, 2), "size smaller than the length"),
+			() -> assertArrayEquals(new byte[] { 1 }, provider.js_readFile(f, 1), "size 1"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, 5), "size equal to the length"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, 100), "size larger than the length"),
+			() -> assertArrayEquals(new byte[0], provider.js_readFile(f, 0), "size 0 gives an empty array"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, -1), "negative size gives everything"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f), "no size gives everything"));
+	}
+
+	@Test
+	public void readFileOfALocalJSFileHonoursTheSize() throws Exception
+	{
+		assertReadHonoursTheSize(new JSFile(write("b.bin", FIVE), web));
+	}
+
+	@Test
+	public void readFileOfARemoteJSFileHonoursTheSize() throws Exception
+	{
+		File f = new File(serverFolder, "sub/r.bin");
+		Files.createDirectories(f.getParentFile().toPath());
+		Files.write(f.toPath(), FIVE);
+
+		assertReadHonoursTheSize(new JSFile(new RemoteFile(f, serverFolder, web), web));
+	}
+
+	@Test
+	public void readFileOfAnUploadWithoutBackingFileHonoursTheSize() throws Exception
+	{
+		assertReadHonoursTheSize(upload("u.bin", FIVE));
+	}
+
+	@Test
+	public void readFileOfAnEmptyUploadWithASizeIsEmpty() throws Exception
+	{
+		JSFile f = upload("e.bin", new byte[0]);
+
+		assertArrayEquals(new byte[0], provider.js_readFile(f, 3));
+		assertArrayEquals(new byte[0], provider.js_readFile(f, 0));
+	}
+
+	@Test
+	public void readFileOfAnUploadWithoutBytesIsNull() throws Exception
+	{
+		IUploadData data = mock(IUploadData.class);
+
+		assertNull(provider.js_readFile(new JSFile(data, web), 3));
+	}
+
+	@Test
+	public void readFileOfAMissingLocalJSFileIsNull() throws Exception
+	{
+		assertNull(provider.js_readFile(new JSFile(tempDir.resolve("missing.bin").toFile(), web), 3));
 	}
 
 	@Test
@@ -339,17 +390,91 @@ public class FileProviderWebClientTest
 		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "doc.pdf").toPath()));
 	}
 
-	@Test
-	public void uploadToARemoteJSFileOnlyUsesItsName() throws Exception
+	private JSFile remoteTarget(String relativePath)
 	{
-		JSFile target = new JSFile(new RemoteFile(new File(serverFolder, "sub/target.pdf"), serverFolder, web), web);
+		return new JSFile(new RemoteFile(new File(serverFolder, relativePath), serverFolder, web), web);
+	}
+
+	@Test
+	public void uploadToARemoteJSFileKeepsItsFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("sub/target.pdf"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "sub/target.pdf").toPath()));
+		assertFalse(new File(serverFolder, "target.pdf").exists());
+		assertFalse(new File(serverFolder, "doc.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileWithoutExtensionIsAFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("sub/folder"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "sub/folder/doc.pdf").toPath()));
+		assertFalse(new File(serverFolder, "sub/folder").isFile());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileInTheRootUsesItsName() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("renamed.pdf"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "renamed.pdf").toPath()));
+		assertFalse(new File(serverFolder, "doc.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileMatchesTheStringForm() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("x/y/z.pdf"), null);
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), "/x/y/s.pdf", null);
+
+		assertTrue(new File(serverFolder, "x/y/z.pdf").isFile());
+		assertTrue(new File(serverFolder, "x/y/s.pdf").isFile());
+	}
+
+	@Test
+	public void uploadToANonRemoteJSFileOnlyUsesItsName() throws Exception
+	{
+		JSFile target = new JSFile(tempDir.resolve("elsewhere/other.pdf").toFile(), web);
 
 		provider.js_streamFilesToServer(upload("doc.pdf", PDF), target, null);
 
-		// current behaviour: the folder of the remote target is dropped, only the name is used
-		assertTrue(new File(serverFolder, "target.pdf").exists());
-		assertFalse(new File(serverFolder, "sub/target.pdf").exists());
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "other.pdf").toPath()));
+		assertFalse(tempDir.resolve("elsewhere").toFile().exists());
 	}
+
+	@Test
+	public void uploadToARemoteJSFileWithDotDotIsRejectedAndWritesNothingOutside() throws Exception
+	{
+		JSFile upload = upload("doc.pdf", PDF);
+		JSFile target = remoteTarget("../outside.pdf");
+
+		assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, target, null));
+		assertFalse(tempDir.resolve("outside.pdf").toFile().exists());
+		assertFalse(new File(serverFolder, "outside.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileWithDotDotInTheMiddleIsRejected() throws Exception
+	{
+		JSFile upload = upload("doc.pdf", PDF);
+		JSFile target = remoteTarget("sub/../../outside2.pdf");
+
+		assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, target, null));
+		assertFalse(tempDir.resolve("outside2.pdf").toFile().exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileOfTheRootFolderStaysInsideTheServerFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), new JSFile(new RemoteFile(serverFolder, serverFolder, web), web), null);
+
+		// nothing is written next to the server folder, and the server folder is still a folder
+		assertTrue(serverFolder.isDirectory());
+		assertArrayEquals(new String[] { "server" }, tempDir.toFile().list());
+	}
+
 
 	@Test
 	public void uploadServerNameMustStartWithASlash()

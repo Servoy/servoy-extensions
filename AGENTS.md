@@ -344,6 +344,16 @@ Notes:
 - No network: only `file:` URLs of `@TempDir` files are used. No sleeps; the bomb exceeds the secure processing entity limit and is rejected by the parser.
 - If a new XML parse site is added in this repo, use the `SecureXml` helper of that plugin and keep both copies identical (the parity test fails when they drift).
 
+### SVY-21865 — file plugin (browser clients): streamFilesToServer keeps the remote target folder, readFile(JSFile, size) honours size
+
+Covers `FileProvider.js_streamFilesToServer` (a remote JSFile target keeps its sub folder, a target without extension is a folder, a non-remote JSFile target
+still uses the name only, `..` in a remote target is rejected with a SecurityException and nothing is written outside the upload folder) and
+`FileProvider.readFile(Object, long)` (size honoured for local, remote and upload-only JSFiles: smaller, equal, larger, 0 gives an empty array, negative and the no-size overload give everything).
+
+| Test class | Package | Type | Runner |
+|-----------|---------|------|--------|
+| `FileProviderWebClientTest` (extended; replaces `uploadToARemoteJSFileOnlyUsesItsName` and `readFileOfAJSFileReturnsAllBytes`) | `com.servoy.extensions.plugins.file` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter) + the Mockito mocks the class already uses, real files in `@TempDir` | CI: surefire `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 

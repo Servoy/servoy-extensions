@@ -36,6 +36,7 @@ import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -2283,10 +2284,23 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 
 	private byte[] readFile(Object file, long size)
 	{
-		// browser client: local, remote or uploaded file; the size is not used for a JSFile there (SVY-21865)
+		// browser client: local, remote or uploaded file; size is honoured for all of them (SVY-21865)
 		if (file instanceof JSFile && plugin.getClientPluginAccess() instanceof IAllWebClientPluginAccess)
 		{
-			return ((JSFile)file).jsFunction_getBytes();
+			JSFile jsFile = (JSFile)file;
+			File backingFile = jsFile.getFile();
+			// a file on disk (local or remote) can be read partially, without loading everything in memory
+			if (backingFile != null && backingFile.isFile())
+			{
+				return Utils.readFile(backingFile, size);
+			}
+			// an upload without a backing file only has its bytes, cut them to size (same semantics as Utils.readFile)
+			byte[] bytes = jsFile.jsFunction_getBytes();
+			if (bytes != null && size >= 0 && size < bytes.length)
+			{
+				return Arrays.copyOf(bytes, (int)size);
+			}
+			return bytes;
 		}
 
 		// without an existing file there is nothing to read (the smart client showed a file open dialog here)
@@ -2802,6 +2816,7 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 							if (is != null)
 							{
 								String serverFileName = null;
+								boolean remoteTarget = false;
 								if (serverObjects != null && i < serverObjects.length)
 								{
 									if (serverObjects[i] instanceof JSFile)
@@ -2810,7 +2825,9 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 										IAbstractFile abstractFile = jsFile.getAbstractFile();
 										if (abstractFile instanceof RemoteFile)
 										{
-											serverFileName = extractName(((RemoteFile)abstractFile).getAbsolutePath());
+											// keep the folder of the remote file (path relative to the default folder, starting with '/'), like the String form
+											serverFileName = ((RemoteFile)abstractFile).getAbsolutePath();
+											remoteTarget = true;
 										}
 										else
 										{
@@ -2839,7 +2856,9 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 									serverFileName += extractName(((JSFile)fileObjects[i]).getAbstractFile().getName());
 								}
 								dest = new File(serverFolder, serverFileName);
-								if (!FilePluginUtils.checkParentFile(dest, serverFolder))
+								// checkParentFile does not normalise '..' (SVY-21860), so a remote path like /../x.pdf must be checked on the normalised paths
+								if (!FilePluginUtils.checkParentFile(dest, serverFolder) ||
+									(remoteTarget && !dest.toPath().toAbsolutePath().normalize().startsWith(serverFolder.toPath().toAbsolutePath().normalize())))
 								{
 									// prevents case where serverFileName contains "../" in its path (SVY-21860: it does not)
 									throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
