@@ -495,6 +495,89 @@
                             </target>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>sign maven jars</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <parallel>
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/fontbox.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/pdfbox.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/pdfbox-io.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/bcprov.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/bcmail.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpclient5.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpcore5.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpcore5-h2.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/images/metadataextractor.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/images/xmpcore.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/jakarta-poi.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/poi-ooxml.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/commons-math3.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                    <signjar keystore="${jarsigner.keystore}"
+                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/SparseBitSet.jar"
+                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
+                                        tsaurl="${tsaUrl}"
+                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
+                                </parallel>
+                            </target>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -2362,110 +2445,6 @@
 								<destFileName>kie-pmml-models-scorecard-evaluator.jar</destFileName>
 							</artifactItem-->
                         	</artifactItems>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <version>1.8</version>
-                <executions>
-                    <execution>
-                        <id>sign maven jars</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                        <configuration>
-                            <target>
-                                <parallel>
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/fontbox.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/pdfbox.jar"
-                                         alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/pdfbox-io.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/bcprov.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/pdf_output/bcmail.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <!--signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jackson/jackson-jaxb-annotations.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jackson/jackson-datatype-jsr310.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jackson/jaxb-api.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" /-->
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpclient5.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpcore5.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/http/httpcore5-h2.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/images/metadataextractor.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/images/xmpcore.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/jakarta-poi.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/poi-ooxml.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/commons-math3.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />
-                                    <signjar keystore="${jarsigner.keystore}"
-                                        jar="${project.build.directory}/plugins_beans/plugins/jakarta-poi/SparseBitSet.jar"
-                                        alias="${jarsigner.alias}" storepass="${jarsigner.storepass}"
-                                        tsaurl="${tsaUrl}"
-                                        sigalg="SHA256withRSA" digestalg="SHA-256" />     
-                                </parallel>
-                            </target>
                         </configuration>
                     </execution>
                 </executions>

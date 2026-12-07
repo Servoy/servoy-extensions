@@ -19,7 +19,6 @@ package com.servoy.extensions.plugins.udp;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.DatagramPacket;
 import java.net.InetAddress;
@@ -131,21 +130,49 @@ public class JSPacketTest
 		int written = packet.js_writeUTF("abc");
 
 		assertArrayEquals(new byte[] { 0, 0, 0, 3, 'a', 'b', 'c' }, packet.js_getByteArray());
-		// current behaviour (bug): the documented return is the string length plus 4, the code returns plus 2
-		assertEquals(5, written);
+		// the return is the number of bytes written: the 4 byte length prefix plus the string bytes
+		assertEquals(7, written);
+		assertEquals(7, packet.js_getIndex());
 	}
 
 	@Test
-	public void threeByteCharactersCannotBeReadBack()
+	public void writeUTFReturnsTheUtf8LengthPlusFour()
+	{
+		JSPacket packet = new JSPacket();
+
+		int written = packet.js_writeUTF("a\u20ac\u00e9");
+
+		// 1 + 3 + 2 utf8 bytes
+		assertEquals(10, written);
+		assertEquals(10, packet.js_getLength());
+		assertArrayEquals(new byte[] { 0, 0, 0, 6, 'a', (byte)0xE2, (byte)0x82, (byte)0xAC, (byte)0xC3, (byte)0xA9 }, packet.js_getByteArray());
+	}
+
+	@Test
+	public void threeByteCharactersRoundTrip()
 	{
 		JSPacket packet = new JSPacket();
 		packet.js_writeUTF("\u20ac");
 
 		JSPacket read = received(packet.js_getByteArray());
 
-		// current behaviour (bug): the partial character check compares the absolute position with the string length
-		// (count > utflen instead of count - index > utflen), so any 3 byte character after the length prefix fails
-		assertNull(read.js_readUTF());
+		assertEquals("\u20ac", read.js_readUTF());
+		assertEquals(packet.js_getLength(), read.js_getIndex());
+	}
+
+	@Test
+	public void mixedOneTwoAndThreeByteCharactersRoundTrip()
+	{
+		JSPacket packet = new JSPacket();
+		packet.js_writeUTF("a\u20ac\u00e9");
+		packet.js_writeUTF("\u4e2d\u6587");
+		packet.js_writeUTF("x");
+
+		JSPacket read = received(packet.js_getByteArray());
+		assertEquals("a\u20ac\u00e9", read.js_readUTF());
+		assertEquals("\u4e2d\u6587", read.js_readUTF());
+		assertEquals("x", read.js_readUTF());
+		assertEquals(packet.js_getLength(), read.js_getIndex());
 	}
 
 	@Test
@@ -156,6 +183,31 @@ public class JSPacketTest
 
 		assertEquals(0, packet.js_writeUTF("abc"));
 		assertEquals(JSPacket.MAX_PACKET_LENGTH - 2, packet.js_getLength());
+		assertEquals(JSPacket.MAX_PACKET_LENGTH - 2, packet.js_getIndex());
+	}
+
+	@Test
+	public void theLengthPrefixMustFitToo()
+	{
+		// 3 string bytes fit in the 6 remaining bytes, but not together with the 4 byte prefix
+		JSPacket packet = new JSPacket();
+		packet.js_writeBytes(new byte[JSPacket.MAX_PACKET_LENGTH - 6]);
+
+		assertEquals(0, packet.js_writeUTF("abc"));
+		assertEquals(JSPacket.MAX_PACKET_LENGTH - 6, packet.js_getLength());
+		assertEquals(JSPacket.MAX_PACKET_LENGTH - 6, packet.js_getIndex());
+	}
+
+	@Test
+	public void aStringThatExactlyFitsIsWritten()
+	{
+		JSPacket packet = new JSPacket();
+		packet.js_writeBytes(new byte[JSPacket.MAX_PACKET_LENGTH - 7]);
+
+		assertEquals(7, packet.js_writeUTF("abc"));
+		assertEquals(JSPacket.MAX_PACKET_LENGTH, packet.js_getLength());
+		// one byte more does not fit any more
+		assertEquals(0, packet.js_writeUTF(""));
 	}
 
 	@Test
@@ -197,13 +249,13 @@ public class JSPacketTest
 	}
 
 	@Test
-	public void anAddressWithAHostNameIsCutOff()
+	public void anAddressWithAHostNameGivesTheLiteralIp() throws Exception
 	{
-		JSPacket packet = new JSPacket(new DatagramPacket(new byte[1], 1, InetAddress.getLoopbackAddress(), 1));
+		JSPacket named = new JSPacket(new DatagramPacket(new byte[1], 1, InetAddress.getByAddress("myhost", new byte[] { 127, 0, 0, 1 }), 1));
+		JSPacket loopback = new JSPacket(new DatagramPacket(new byte[1], 1, InetAddress.getLoopbackAddress(), 1));
 
-		// current behaviour (bug): the host is InetAddress.toString() without its first character, that only works
-		// for "/1.2.3.4"; an address with a host name ("localhost/127.0.0.1") loses its first letter
-		assertEquals("ocalhost/127.0.0.1", packet.js_getHost());
+		assertEquals("127.0.0.1", named.js_getHost());
+		assertEquals("127.0.0.1", loopback.js_getHost());
 	}
 
 	@Test
@@ -212,6 +264,6 @@ public class JSPacketTest
 		JSPacket packet = new JSPacket();
 
 		assertEquals(0, packet.js_getPort());
-		assertThrows(NullPointerException.class, packet::js_getHost);
+		assertNull(packet.js_getHost());
 	}
 }

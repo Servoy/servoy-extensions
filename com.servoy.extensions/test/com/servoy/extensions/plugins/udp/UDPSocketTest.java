@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -132,13 +131,18 @@ public class UDPSocketTest
 	}
 
 	@Test
-	public void sendingWithoutPortUsesTheRemotePortOfTheSocket() throws Exception
+	public void sendingWithoutPortUsesTheLocalPortOfTheSocket() throws Exception
 	{
-		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);
+		FakeDatagramSocket socket = new FakeDatagramSocket();
+		socket.localPort = 6123;
+		UDPSocket udp = new UDPSocket(socket, plugin);
 
-		// current behaviour (bug): documented as "the same port as the socket is bound to", but getPort() is the
-		// remote port of a connected socket, -1 for a normal socket, which DatagramPacket rejects
-		assertThrows(IllegalArgumentException.class, () -> udp.sendPacket("127.0.0.1", packet("hi")));
+		assertTrue(udp.sendPacket("127.0.0.1", packet("hi")));
+
+		assertEquals(1, socket.sent.size());
+		assertEquals(socket.getLocalPort(), socket.sent.get(0).port());
+		assertEquals(6123, socket.sent.get(0).port());
+		assertArrayEquals(new byte[] { 0, 0, 0, 2, 'h', 'i' }, socket.sent.get(0).data());
 	}
 
 	@Test
@@ -189,13 +193,28 @@ public class UDPSocketTest
 	}
 
 	@Test
-	public void beforeStartThereIsNoBuffer() throws Exception
+	public void beforeStartTheBufferIsEmptyAndPacketsAreQueued() throws Exception
 	{
 		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);
 
-		// current behaviour (bug): the buffer is only created by start(), so these fail with a NullPointerException
-		assertThrows(NullPointerException.class, udp::getReceivedPacket);
-		assertThrows(NullPointerException.class, () -> udp.testPacket(packet("x")));
+		assertNull(udp.getReceivedPacket());
+		udp.testPacket(packet("x"));
+
+		// no callback is defined before start
+		verify(access, times(0)).executeMethod(any(), any(), any(), eq(true));
+		assertEquals("x", udp.getReceivedPacket().js_readUTF());
+		assertNull(udp.getReceivedPacket());
+	}
+
+	@Test
+	public void startClearsPacketsQueuedBeforeStart() throws Exception
+	{
+		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);
+		udp.testPacket(packet("old"));
+
+		udp.start(callback("onPacket"));
+
+		assertNull(udp.getReceivedPacket());
 	}
 
 	@Test

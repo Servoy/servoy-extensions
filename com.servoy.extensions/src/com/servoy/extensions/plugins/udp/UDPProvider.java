@@ -62,10 +62,11 @@ public class UDPProvider implements IScriptable, IReturnedTypesProvider
 {
 	private final UDPPlugin plugin;
 	private DatagramHandler listner;
-	private List<JSPacket> buffer;
+	// initialised at construction so js_getReceivedPacket/js_testPacket work before js_startSocket(); js_startSocket re-creates it
+	private List<JSPacket> buffer = Collections.synchronizedList(new LinkedList<JSPacket>());
 	private FunctionDefinition functionDef;
 	private int port;
-	private boolean hasSeenEmpty;//special flag to prevent starting while lastone is processing last packet
+	private boolean hasSeenEmpty = true;//special flag to prevent starting while lastone is processing last packet
 
 	UDPProvider(UDPPlugin plugin)
 	{

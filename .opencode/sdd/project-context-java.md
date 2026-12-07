@@ -103,6 +103,10 @@ Plugin package: `com.servoy.extensions/src/com/servoy/extensions/plugins/broadca
   with a `failedList` that only drains on connection recovery or a healthy publish.
 - `NotifyData` (Serializable payload), `BroadcastMessage`, `IBroadcastMessageConsumer`,
   `IBroadcastMessageSender`.
+- `BroadcastObjectInputFilter` (SVY-21887) — exact-name allow list `ObjectInputFilter` installed by the
+  consumer in `declareAndConsume`; tests: `BroadcastObjectInputFilter{RoundTrip,Rejection,Setting,Drift,Consumer}Test`
+  (see AGENTS.md, SVY-21887). A new Serializable class in `com.servoy.j2db.dataprocessing` must be added to the
+  allow list or to `NOT_SENT` in the drift test.
 
 Relevant core facts (verified, read-only from here):
 - Core `SQLEngine.DistributeDataChange.run()` already strips large **byte[]** blobs

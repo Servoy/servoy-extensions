@@ -19,7 +19,6 @@ package com.servoy.extensions.plugins.jwt;
 
 import java.rmi.RemoteException;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -78,20 +77,6 @@ public class JWTServer implements IServerPlugin, IJWTService
 		catch (Exception e)
 		{
 			Debug.error(e);
-		}
-
-		Iterator it = settings.keySet().iterator();
-		while (it.hasNext())
-		{
-			String key = (String)it.next();
-			if (key.startsWith("jwt."))
-			{
-				String value = settings.getProperty(key);
-				if (value != null && !value.trim().equals(""))
-				{
-					System.setProperty(key, value);
-				}
-			}
 		}
 	}
 
