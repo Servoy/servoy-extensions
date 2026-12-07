@@ -113,12 +113,19 @@ public class CustomApiBuilderTest
 	}
 
 	@Test
-	public void unknownOrUnsuitableClassesThrowTheReflectionError()
+	public void unknownOrUnsuitableClassesThrowThePluginMessage()
 	{
-		// current behaviour: the plugin's own error message is only used for classes that do have an instance() method
-		assertThrows(ClassNotFoundException.class, () -> api().withAccessTokenExtractor("no.such.Extractor"));
-		assertThrows(NoSuchMethodException.class, () -> api().withAccessTokenExtractor("java.lang.String"));
-		assertThrows(ClassNotFoundException.class, () -> api().withClientAuthentication("no.such.Authentication"));
-		assertThrows(NoSuchMethodException.class, () -> api().withClientAuthentication("java.lang.String"));
+		for (String name : new String[] { "no.such.Extractor", "java.lang.String" })
+		{
+			Exception e = assertThrows(Exception.class, () -> api().withAccessTokenExtractor(name));
+			assertEquals(Exception.class, e.getClass(), "must be the plain plugin exception, not a reflection exception");
+			assertEquals("'" + name + "' extractor was not found or is not a Token Extractor", e.getMessage());
+		}
+		for (String name : new String[] { "no.such.Authentication", "java.lang.String" })
+		{
+			Exception e = assertThrows(Exception.class, () -> api().withClientAuthentication(name));
+			assertEquals(Exception.class, e.getClass(), "must be the plain plugin exception, not a reflection exception");
+			assertEquals("'" + name + "' was not found or is not a client authentication type", e.getMessage());
+		}
 	}
 }

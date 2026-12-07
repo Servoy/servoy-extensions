@@ -191,16 +191,59 @@ public class OAuthServiceBuilderTest
 	}
 
 	@Test
-	public void theDebugAuthorizationUrlForAProviderRunsTheWholeLoginFlow() throws Exception
+	public void theDebugAuthorizationUrlForAProviderHasNoSideEffects() throws Exception
 	{
-		// current behaviour (bug): "for debugging purposes only", but without a callback it fails and with one it generates
-		// the deeplink methods, starts the wait task and redirects the user to the login page
-		assertThrows(Exception.class, () -> builder().getUsedAuthorizationURL(OAuthProviders.GITHUB));
+		// no callback needed
+		String url = decode(builder().state("st4te").getUsedAuthorizationURL(OAuthProviders.GITHUB));
 
-		builder().callback(OAuthTestSupport.callback(), 30).getUsedAuthorizationURL(OAuthProviders.GITHUB);
+		assertTrue(url.startsWith("https://github.com/login/oauth/authorize"), url);
+		assertTrue(url.contains("client_id=client-id"), url);
+		assertTrue(url.contains("redirect_uri=https://example.com/solutions/mysol/m/deeplink_svy_oauth"), url);
+		assertTrue(url.contains("state=st4te"), url);
+		verify(client.executor, never()).execute(any());
+		verify(client.access, never()).showURL(anyString(), anyString(), any());
+		verify(client.solutionModel, never()).newGlobalMethod(anyString(), anyString());
+		verify(client.solutionModel, never()).newGlobalVariable(anyString(), anyString(), anyInt());
+	}
 
-		verify(client.executor).execute(any(Runnable.class));
-		verify(client.access).showURL(startsWith("https://github.com/login/oauth/authorize"), eq("_self"), isNull());
+	@Test
+	public void theDebugAuthorizationUrlForAProviderWithFragmentResponseModeUsesTheLandingServlet() throws Exception
+	{
+		String url = decode(builder().responseMode("fragment").getUsedAuthorizationURL(OAuthProviders.GITHUB));
+
+		assertTrue(url.contains("redirect_uri=https://example.com/servoy-service/oauth/solutions/mysol/m/deeplink_svy_oauth"), url);
+		assertTrue(url.contains("response_mode=fragment"), url);
+		verify(client.executor, never()).execute(any());
+		verify(client.access, never()).showURL(anyString(), anyString(), any());
+	}
+
+	@Test
+	public void theDebugAuthorizationUrlDoesNotRefreshOrRunTheClientCredentialsGrant() throws Exception
+	{
+		FakeHttpClient http = new FakeHttpClient();
+
+		String url = decode(builder().httpClientForTest(http).refreshToken("old-refresh").withClientCredentials().getUsedAuthorizationURL(OAuthProviders.GITHUB));
+
+		assertTrue(url.startsWith("https://github.com/login/oauth/authorize"), url);
+		assertTrue(http.requests.isEmpty(), "no token request may be sent");
+		verify(client.executor, never()).execute(any());
+		verify(client.access, never()).showURL(anyString(), anyString(), any());
+	}
+
+	@Test
+	public void theDebugAuthorizationUrlForAnInvalidApiStillThrows()
+	{
+		assertThrows(Exception.class, () -> builder().getUsedAuthorizationURL("no.such.Api"));
+	}
+
+	@Test
+	public void theDebugAuthorizationUrlForFrappeNeedsADomain() throws Exception
+	{
+		Exception e = assertThrows(Exception.class, () -> builder().getUsedAuthorizationURL(OAuthProviders.FRAPPE));
+		assertEquals("The FRAPPE provider needs a domain, set it with serviceBuilder.domain(...)", e.getMessage());
+
+		String url = decode(builder().domain("https://frappe.example").getUsedAuthorizationURL(OAuthProviders.FRAPPE));
+		assertTrue(url.startsWith("https://frappe.example/api/method/frappe.integrations.oauth2.authorize"), url);
 	}
 
 	@Test

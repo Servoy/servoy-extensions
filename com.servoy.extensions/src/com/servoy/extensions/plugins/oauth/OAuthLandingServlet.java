@@ -44,11 +44,18 @@ public class OAuthLandingServlet extends HttpServlet
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException
 	{
+		String rawPathInfo = req.getPathInfo();
+		if (rawPathInfo == null)
+		{
+			// there is no landing resource without a path
+			resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
 		String scheme = req.getScheme();
 		String serverName = req.getServerName();
 		int serverPort = req.getServerPort();
 		String contextPath = req.getContextPath();
-		String pathInfo = req.getPathInfo().replaceFirst("/oauth", "");
+		String pathInfo = rawPathInfo.replaceFirst("/oauth", "");
 		String queryString = req.getQueryString();
 
 		StringBuilder url = new StringBuilder();
@@ -59,10 +66,7 @@ public class OAuthLandingServlet extends HttpServlet
 			url.append(":").append(serverPort);
 		}
 		url.append(contextPath);
-		if (pathInfo != null)
-		{
-			url.append(pathInfo);
-		}
+		url.append(pathInfo);
 		url.append("?");
 		if (queryString != null)
 		{

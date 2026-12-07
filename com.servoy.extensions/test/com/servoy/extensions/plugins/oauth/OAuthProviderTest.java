@@ -31,6 +31,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.github.scribejava.apis.FrappeApi;
 import com.github.scribejava.core.builder.api.DefaultApi20;
 import com.servoy.extensions.plugins.oauth.apis.IntuitApi;
 import com.servoy.extensions.plugins.oauth.apis.OktaApi;
@@ -93,8 +94,28 @@ public class OAuthProviderTest
 				failing.add(field.getName() + ": " + e.getMessage());
 			}
 		}
-		// current behaviour (bug): FrappeApi only has custom(domain), no instance(), so OAuthProviders.FRAPPE cannot be used
-		assertEquals(List.of("FRAPPE: Could not create OAuth Service: com.github.scribejava.apis.FrappeApi.instance()"), failing);
+		assertEquals(List.of(), failing, "every provider constant must be creatable with a tenant and a domain");
+	}
+
+	@Test
+	public void frappeNeedsADomain()
+	{
+		for (String domain : new String[] { null, "", "   " })
+		{
+			Exception e = assertThrows(Exception.class, () -> OAuthProvider.getApiInstance(OAuthProviders.FRAPPE, null, domain));
+			assertEquals("The FRAPPE provider needs a domain, set it with serviceBuilder.domain(...)", e.getMessage());
+		}
+	}
+
+	@Test
+	public void frappeUsesTheDomain() throws Exception
+	{
+		DefaultApi20 api = OAuthProvider.getApiInstance(OAuthProviders.FRAPPE, null, "https://frappe.example");
+
+		assertInstanceOf(FrappeApi.class, api);
+		assertEquals("https://frappe.example/api/method/frappe.integrations.oauth2.get_token", api.getAccessTokenEndpoint());
+		assertTrue(api.getAuthorizationUrl("code", "id", null, null, null, null)
+			.startsWith("https://frappe.example/api/method/frappe.integrations.oauth2.authorize?"));
 	}
 
 	@Test
@@ -158,14 +179,33 @@ public class OAuthProviderTest
 	}
 
 	@Test
-	public void responseModeFragmentDoesNotChangeTheRedirectUrl() throws Exception
+	public void responseModeFragmentGoesThroughTheLandingServlet() throws Exception
 	{
 		OAuthProvider provider = new OAuthTestSupport().provider;
 
-		// current behaviour (bug): responseMode() only adds the parameter, isFragmentResponse() never sees the mode, so the
-		// redirect url does not go through servoy-service/oauth as documented for "fragment"
-		assertEquals("https://example.com/solutions/mysol/m/deeplink_svy_oauth",
+		assertEquals("https://example.com/servoy-service/oauth/solutions/mysol/m/deeplink_svy_oauth",
 			provider.getUsedRedirectUrl(provider.serviceBuilder("id").responseMode("fragment")));
+		assertEquals("https://example.com/servoy-service/oauth/solutions/mysol/m/deeplink_svy_oauth",
+			provider.getUsedRedirectUrl(provider.serviceBuilder("id").responseMode("Fragment")));
+	}
+
+	@Test
+	public void responseModeQueryKeepsThePlainRedirectUrl() throws Exception
+	{
+		OAuthProvider provider = new OAuthTestSupport().provider;
+
+		assertEquals("https://example.com/solutions/mysol/m/deeplink_svy_oauth",
+			provider.getUsedRedirectUrl(provider.serviceBuilder("id").responseMode("query")));
+		assertEquals("https://example.com/solutions/mysol/m/deeplink_svy_oauth",
+			provider.getUsedRedirectUrl(provider.serviceBuilder("id").responseMode("QUERY")));
+	}
+
+	@Test
+	public void anInvalidResponseModeStillThrows() throws Exception
+	{
+		OAuthProvider provider = new OAuthTestSupport().provider;
+
+		assertThrows(Exception.class, () -> provider.serviceBuilder("id").responseMode("form_post"));
 	}
 
 	// --- deprecated direct service creation ---

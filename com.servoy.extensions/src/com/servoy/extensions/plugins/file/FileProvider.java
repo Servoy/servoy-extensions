@@ -36,6 +36,7 @@ import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -723,7 +724,19 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 				return retVal;
 			}
 		};
-		return convertToJSFiles(file.listFiles(ff));
+		File[] children = file.listFiles(ff);
+		RemoteFile guard = remoteOf(targetFolder);
+		if (guard != null && children != null)
+		{
+			// entries that are links pointing out of the default folder are not handed out
+			List<File> inside = new ArrayList<File>();
+			for (File child : children)
+			{
+				if (guard.contains(child)) inside.add(child);
+			}
+			children = inside.toArray(new File[0]);
+		}
+		return convertToJSFiles(children);
 	}
 
 	/**
@@ -1003,6 +1016,30 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 		File sourceDir = convertToFile(source);
 		File destDir = convertToFile(destination);
 		if (sourceDir == null || destDir == null) return false;
+		return copyFolder(sourceDir, destDir, remoteOf(source), remoteOf(destination));
+	}
+
+	/**
+	 * The RemoteFile behind the given argument, or null when it is not a remote JSFile. Used as a guard: every element found while recursing
+	 * below a remote folder must be checked (a symbolic link in a sub folder can point out of the default folder).
+	 */
+	private static RemoteFile remoteOf(Object o)
+	{
+		if (o instanceof JSFile && ((JSFile)o).getAbstractFile() instanceof RemoteFile) return (RemoteFile)((JSFile)o).getAbstractFile();
+		return null;
+	}
+
+	@SuppressWarnings("nls")
+	private static void checkGuard(RemoteFile guard, File f)
+	{
+		if (guard != null && !guard.contains(f))
+		{
+			throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
+		}
+	}
+
+	private boolean copyFolder(File sourceDir, File destDir, RemoteFile sourceGuard, RemoteFile destGuard)
+	{
 
 		if (sourceDir.equals(destDir)) return false;
 
@@ -1031,11 +1068,14 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 			for (File file : files)
 			{
 				File dest = new File(destDir, file.getName());
+				// every element is checked before it is read or written (symbolic links in sub folders), the SecurityException reaches the script
+				checkGuard(sourceGuard, file);
+				checkGuard(destGuard, dest);
 				if (file.isDirectory())
 				{
 					if (!file.equals(destDir))
 					{
-						succes = (js_copyFolder(file, dest) && succes);
+						succes = (copyFolder(file, dest, sourceGuard, destGuard) && succes);
 						if (!succes) return false;
 					}
 				}
@@ -1220,14 +1260,26 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 	{
 		File destFile = convertToFile(destination);
 		if (destFile == null) return false;
+		return deleteFolder(destFile, remoteOf(destination));
+	}
 
+	private boolean deleteFolder(File destFile, RemoteFile guard)
+	{
 		if (destFile.isDirectory())
 		{
 			// showWarning only showed a confirm dialog in the smart client, it is ignored in the other clients
 			File[] files = destFile.listFiles();
-			for (File element : files)
+			if (files != null)
 			{
-				js_deleteFolder(element, false);
+				// check all entries of this level first, so nothing is deleted when one of them (a link) points out of the default folder
+				for (File element : files)
+				{
+					checkGuard(guard, element);
+				}
+				for (File element : files)
+				{
+					deleteFolder(element, guard);
+				}
 			}
 		}
 		return destFile.delete();
@@ -2283,10 +2335,23 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 
 	private byte[] readFile(Object file, long size)
 	{
-		// browser client: local, remote or uploaded file; the size is not used for a JSFile there (SVY-21865)
+		// browser client: local, remote or uploaded file; size is honoured for all of them (SVY-21865)
 		if (file instanceof JSFile && plugin.getClientPluginAccess() instanceof IAllWebClientPluginAccess)
 		{
-			return ((JSFile)file).jsFunction_getBytes();
+			JSFile jsFile = (JSFile)file;
+			File backingFile = jsFile.getFile();
+			// a file on disk (local or remote) can be read partially, without loading everything in memory
+			if (backingFile != null && backingFile.isFile())
+			{
+				return Utils.readFile(backingFile, size);
+			}
+			// an upload without a backing file only has its bytes, cut them to size (same semantics as Utils.readFile)
+			byte[] bytes = jsFile.jsFunction_getBytes();
+			if (bytes != null && size >= 0 && size < bytes.length)
+			{
+				return Arrays.copyOf(bytes, (int)size);
+			}
+			return bytes;
 		}
 
 		// without an existing file there is nothing to read (the smart client showed a file open dialog here)
@@ -2423,7 +2488,12 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 		try
 		{
 			File mainFolder = getDefaultFolder(plugin.getClientPluginAccess().getClientID());
-			return new JSFile(new RemoteFile(new File(mainFolder, path), mainFolder, plugin.getClientPluginAccess()), plugin.getClientPluginAccess());
+			return new JSFile(new RemoteFile(FilePluginUtils.resolveInside(mainFolder, path), mainFolder, plugin.getClientPluginAccess()),
+				plugin.getClientPluginAccess());
+		}
+		catch (SecurityException se)
+		{
+			throw se;
 		}
 		catch (Exception ex)
 		{
@@ -2624,7 +2694,8 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 		}
 		else
 		{
-			remoteFile = new RemoteFile(new File(mainFolder, targetFolder.toString()), mainFolder, plugin.getClientPluginAccess());
+			// throws SecurityException when outside of the default folder (not inside a try/catch, so it reaches the script)
+			remoteFile = new RemoteFile(FilePluginUtils.resolveInside(mainFolder, targetFolder.toString()), mainFolder, plugin.getClientPluginAccess());
 		}
 		try
 		{
@@ -2644,6 +2715,11 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 				return EMPTY;
 			}
 
+		}
+		catch (SecurityException se)
+		{
+			// must reach the script
+			throw se;
 		}
 		catch (Exception ex)
 		{
@@ -2810,7 +2886,8 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 										IAbstractFile abstractFile = jsFile.getAbstractFile();
 										if (abstractFile instanceof RemoteFile)
 										{
-											serverFileName = extractName(((RemoteFile)abstractFile).getAbsolutePath());
+											// keep the folder of the remote file (path relative to the default folder, starting with '/'), like the String form
+											serverFileName = ((RemoteFile)abstractFile).getAbsolutePath();
 										}
 										else
 										{
@@ -2838,12 +2915,9 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 									}
 									serverFileName += extractName(((JSFile)fileObjects[i]).getAbstractFile().getName());
 								}
-								dest = new File(serverFolder, serverFileName);
-								if (!FilePluginUtils.checkParentFile(dest, serverFolder))
-								{
-									// prevents case where serverFileName contains "../" in its path (SVY-21860: it does not)
-									throw new SecurityException("Browsing on the server out of the defaultFolder is not allowed");
-								}
+								// prevents case where serverFileName contains "../" in its path (or goes through a symbolic link pointing outside):
+								// throws a SecurityException, nothing is created before this check
+								dest = FilePluginUtils.resolveInside(serverFolder, serverFileName);
 								if (!dest.exists())
 								{
 									// doesn't exist? try creating the folder hierarchy:
@@ -3029,7 +3103,8 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 						File mainFolder = getDefaultFolder(plugin.getClientPluginAccess().getClientID());
 						for (int i = 0; i < serverObjects.length; i++)
 						{
-							remoteFiles[i] = new RemoteFile(new File(mainFolder, serverObjects[i].toString()), mainFolder, plugin.getClientPluginAccess());
+							remoteFiles[i] = new RemoteFile(FilePluginUtils.resolveInside(mainFolder, serverObjects[i].toString()), mainFolder,
+								plugin.getClientPluginAccess());
 							totalBytes += remoteFiles[i].size();
 							filesToBeStreamed[i] = (i < fileObjects.length && !firstFile.isDirectory()) ? getFileFromArg(fileObjects[i], true)
 								: new File(firstFile, remoteFiles[i].getName());
@@ -3039,6 +3114,11 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 					plugin.getClientPluginAccess().getExecutor().execute(
 						new FromServerWorker(filesToBeStreamed, remoteFiles, function, progressMonitor));
 					return progressMonitor;
+				}
+				catch (SecurityException se)
+				{
+					// must reach the script
+					throw se;
 				}
 				catch (Exception ex)
 				{
@@ -3409,6 +3489,8 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 						RemoteFile remote = remoteFiles[i];
 						try
 						{
+							// opened first: this is the containment check of the remote file, a rejected remote file must leave the local target untouched
+							is = remote.getInputStream();
 							if (file.exists() || file.createNewFile())
 							{
 								long currentTransferred = 0L;
@@ -3418,7 +3500,6 @@ public class FileProvider implements IReturnedTypesProvider, IScriptable
 								progressMonitor.setCurrentTransferred(0L);
 
 								os = new FileOutputStream(file);
-								is = remote.getInputStream();
 								if (is != null)
 								{
 									byte[] buffer = new byte[CHUNK_BUFFER_SIZE];
