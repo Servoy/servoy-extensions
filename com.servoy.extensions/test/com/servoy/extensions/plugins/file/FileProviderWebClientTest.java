@@ -16,6 +16,13 @@
  */
 package com.servoy.extensions.plugins.file;
 
+import static com.servoy.extensions.plugins.file.SymlinkSupport.MESSAGE;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.directoryLink;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.isLink;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.markerIntact;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.outsideArea;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.symlink;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,8 +48,8 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
@@ -53,6 +60,7 @@ import com.servoy.j2db.plugins.IUploadData;
  * Unit tests for {@link FileProvider} in a browser client (web/NG, mocked {@link IAllWebClientPluginAccess}): downloads, open in the
  * browser, reads/writes of server side JSFiles and streaming uploads into a temp folder that acts as the default upload folder.
  */
+@ExtendWith(SymlinkSupport.JunctionCleanup.class)
 public class FileProviderWebClientTest
 {
 	private static final byte[] PDF = "%PDF-1.4 body".getBytes(StandardCharsets.US_ASCII);
@@ -264,14 +272,64 @@ public class FileProviderWebClientTest
 		assertEquals("path", provider.js_readTXTFile(f.getPath(), "UTF-8"));
 	}
 
-	@Test
-	public void readFileOfAJSFileReturnsAllBytes() throws Exception
-	{
-		JSFile f = new JSFile(write("b.bin", new byte[] { 1, 2, 3 }), web);
+	private static final byte[] FIVE = { 1, 2, 3, 4, 5 };
 
-		// the size is ignored for a JSFile in the web client
-		assertArrayEquals(new byte[] { 1, 2, 3 }, provider.js_readFile(f, 1));
-		assertArrayEquals(new byte[] { 1, 2, 3 }, provider.js_readFile(f));
+	/** size smaller than, equal to and larger than the length, 0, negative and the no-size overload for any kind of JSFile */
+	private void assertReadHonoursTheSize(JSFile f)
+	{
+		assertAll(
+			() -> assertArrayEquals(new byte[] { 1, 2 }, provider.js_readFile(f, 2), "size smaller than the length"),
+			() -> assertArrayEquals(new byte[] { 1 }, provider.js_readFile(f, 1), "size 1"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, 5), "size equal to the length"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, 100), "size larger than the length"),
+			() -> assertArrayEquals(new byte[0], provider.js_readFile(f, 0), "size 0 gives an empty array"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f, -1), "negative size gives everything"),
+			() -> assertArrayEquals(FIVE, provider.js_readFile(f), "no size gives everything"));
+	}
+
+	@Test
+	public void readFileOfALocalJSFileHonoursTheSize() throws Exception
+	{
+		assertReadHonoursTheSize(new JSFile(write("b.bin", FIVE), web));
+	}
+
+	@Test
+	public void readFileOfARemoteJSFileHonoursTheSize() throws Exception
+	{
+		File f = new File(serverFolder, "sub/r.bin");
+		Files.createDirectories(f.getParentFile().toPath());
+		Files.write(f.toPath(), FIVE);
+
+		assertReadHonoursTheSize(new JSFile(new RemoteFile(f, serverFolder, web), web));
+	}
+
+	@Test
+	public void readFileOfAnUploadWithoutBackingFileHonoursTheSize() throws Exception
+	{
+		assertReadHonoursTheSize(upload("u.bin", FIVE));
+	}
+
+	@Test
+	public void readFileOfAnEmptyUploadWithASizeIsEmpty() throws Exception
+	{
+		JSFile f = upload("e.bin", new byte[0]);
+
+		assertArrayEquals(new byte[0], provider.js_readFile(f, 3));
+		assertArrayEquals(new byte[0], provider.js_readFile(f, 0));
+	}
+
+	@Test
+	public void readFileOfAnUploadWithoutBytesIsNull() throws Exception
+	{
+		IUploadData data = mock(IUploadData.class);
+
+		assertNull(provider.js_readFile(new JSFile(data, web), 3));
+	}
+
+	@Test
+	public void readFileOfAMissingLocalJSFileIsNull() throws Exception
+	{
+		assertNull(provider.js_readFile(new JSFile(tempDir.resolve("missing.bin").toFile(), web), 3));
 	}
 
 	@Test
@@ -339,17 +397,91 @@ public class FileProviderWebClientTest
 		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "doc.pdf").toPath()));
 	}
 
-	@Test
-	public void uploadToARemoteJSFileOnlyUsesItsName() throws Exception
+	private JSFile remoteTarget(String relativePath)
 	{
-		JSFile target = new JSFile(new RemoteFile(new File(serverFolder, "sub/target.pdf"), serverFolder, web), web);
+		return new JSFile(new RemoteFile(new File(serverFolder, relativePath), serverFolder, web), web);
+	}
+
+	@Test
+	public void uploadToARemoteJSFileKeepsItsFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("sub/target.pdf"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "sub/target.pdf").toPath()));
+		assertFalse(new File(serverFolder, "target.pdf").exists());
+		assertFalse(new File(serverFolder, "doc.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileWithoutExtensionIsAFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("sub/folder"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "sub/folder/doc.pdf").toPath()));
+		assertFalse(new File(serverFolder, "sub/folder").isFile());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileInTheRootUsesItsName() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("renamed.pdf"), null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "renamed.pdf").toPath()));
+		assertFalse(new File(serverFolder, "doc.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileMatchesTheStringForm() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), remoteTarget("x/y/z.pdf"), null);
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), "/x/y/s.pdf", null);
+
+		assertTrue(new File(serverFolder, "x/y/z.pdf").isFile());
+		assertTrue(new File(serverFolder, "x/y/s.pdf").isFile());
+	}
+
+	@Test
+	public void uploadToANonRemoteJSFileOnlyUsesItsName() throws Exception
+	{
+		JSFile target = new JSFile(tempDir.resolve("elsewhere/other.pdf").toFile(), web);
 
 		provider.js_streamFilesToServer(upload("doc.pdf", PDF), target, null);
 
-		// current behaviour: the folder of the remote target is dropped, only the name is used
-		assertTrue(new File(serverFolder, "target.pdf").exists());
-		assertFalse(new File(serverFolder, "sub/target.pdf").exists());
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "other.pdf").toPath()));
+		assertFalse(tempDir.resolve("elsewhere").toFile().exists());
 	}
+
+	@Test
+	public void uploadToARemoteJSFileWithDotDotIsRejectedAndWritesNothingOutside() throws Exception
+	{
+		JSFile upload = upload("doc.pdf", PDF);
+		JSFile target = remoteTarget("../outside.pdf");
+
+		assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, target, null));
+		assertFalse(tempDir.resolve("outside.pdf").toFile().exists());
+		assertFalse(new File(serverFolder, "outside.pdf").exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileWithDotDotInTheMiddleIsRejected() throws Exception
+	{
+		JSFile upload = upload("doc.pdf", PDF);
+		JSFile target = remoteTarget("sub/../../outside2.pdf");
+
+		assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, target, null));
+		assertFalse(tempDir.resolve("outside2.pdf").toFile().exists());
+	}
+
+	@Test
+	public void uploadToARemoteJSFileOfTheRootFolderStaysInsideTheServerFolder() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), new JSFile(new RemoteFile(serverFolder, serverFolder, web), web), null);
+
+		// nothing is written next to the server folder, and the server folder is still a folder
+		assertTrue(serverFolder.isDirectory());
+		assertArrayEquals(new String[] { "server" }, tempDir.toFile().list());
+	}
+
 
 	@Test
 	public void uploadServerNameMustStartWithASlash()
@@ -386,7 +518,6 @@ public class FileProviderWebClientTest
 		assertEquals(serverFolder.getCanonicalPath(), provider.js_getDefaultUploadLocation());
 	}
 
-	@Disabled("SVY-21860: checkParentFile does not stop ../ traversal, enable when fixed")
 	@Test
 	public void uploadOutsideTheServerFolderIsRejected()
 	{
@@ -402,5 +533,449 @@ public class FileProviderWebClientTest
 		provider.js_writeFile(new JSFile(tempDir.resolve("x.bin").toFile(), web), new byte[] { 1 }, null);
 
 		verify(web, never()).showURL(anyString(), anyString(), isNull(), anyInt(), anyBoolean());
+	}
+
+	// --- SVY-21860: server paths must stay inside the server folder (lexically and through symbolic links) ---
+
+	/** the folder next to the server folder, with marker.txt: nothing in it may ever be created, listed, read, modified or deleted */
+	private Path outside() throws Exception
+	{
+		return outsideArea(tempDir);
+	}
+
+	private void assertOutsideUntouched(Path outside) throws Exception
+	{
+		assertTrue(markerIntact(outside));
+		assertArrayEquals(new String[] { "marker.txt" }, outside.toFile().list(), "nothing was created next to the marker file");
+	}
+
+	private JSFile remoteJS(String relativePath)
+	{
+		return new JSFile(new RemoteFile(new File(serverFolder, relativePath), serverFolder, web), web);
+	}
+
+	private void assertRejection(SecurityException e)
+	{
+		assertEquals(MESSAGE, e.getMessage());
+	}
+
+	@Test
+	public void uploadToAStringTargetOutsideIsRejectedForEveryEscapeForm() throws Exception
+	{
+		Path outside = outside();
+		JSFile upload = upload("doc.pdf", PDF);
+
+		for (String target : new String[] { "/../outsidearea/x.pdf", "/a/../../outsidearea/x.pdf", "/../outsidearea/marker.txt" })
+		{
+			assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, target, null), target));
+		}
+		assertOutsideUntouched(outside);
+		assertEquals(0, serverFolder.list().length, "no folder was created in the server folder either");
+	}
+
+	@Test
+	public void uploadThroughASymlinkedSubFolderIsRejectedAndWritesNothingOutside() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+		JSFile upload = upload("doc.pdf", PDF);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, "/link/x.pdf", null)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, "/link/sub/x.pdf", null)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, "/link/marker.txt", null)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesToServer(upload, remoteTarget("link/x.pdf"), null)));
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void uploadDotDotAfterAnOutsideLinkIsNormalizedAndWrittenInsideOnly() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+		JSFile upload = upload("doc.pdf", PDF);
+
+		// /link/../x.pdf: the OS would resolve it through the link (to the parent of the outside area), resolveInside returns the normalized
+		// file (what is checked is what is used), so the file is written INSIDE the server folder as x.pdf
+		provider.js_streamFilesToServer(upload, "/link/../x.pdf", null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "x.pdf").toPath()));
+		assertOutsideUntouched(outside);
+		assertFalse(tempDir.resolve("x.pdf").toFile().exists(), "nothing next to the server folder");
+	}
+
+	@Test
+	public void uploadThroughASymlinkToAnotherInsideFolderIsAllowed() throws Exception
+	{
+		Files.createDirectories(serverFolder.toPath().resolve("real"));
+		directoryLink(serverFolder.toPath().resolve("alias"), serverFolder.toPath().resolve("real"));
+
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), "/alias/n.pdf", null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "real/n.pdf").toPath()));
+	}
+
+	@Test
+	public void uploadWithDotDotThatStaysInsideIsAllowed() throws Exception
+	{
+		provider.js_streamFilesToServer(upload("doc.pdf", PDF), "/a/../b.pdf", null);
+
+		assertArrayEquals(PDF, Files.readAllBytes(new File(serverFolder, "b.pdf").toPath()));
+	}
+
+	@Test
+	public void convertToRemoteJSFileRejectsEscapingPaths() throws Exception
+	{
+		Path outside = outside();
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_convertToRemoteJSFile("/../outsidearea/marker.txt")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_convertToRemoteJSFile("/a/../../x")));
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void convertToRemoteJSFileRejectsPathsThroughAnOutsideSymlink() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_convertToRemoteJSFile("/link/x")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_convertToRemoteJSFile("/link")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_convertToRemoteJSFile("/link/marker.txt")));
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void convertToRemoteJSFileKeepsWorkingForLegitimatePaths() throws Exception
+	{
+		Files.createDirectories(serverFolder.toPath().resolve("a/b"));
+		Files.createDirectories(serverFolder.toPath().resolve("real"));
+		directoryLink(serverFolder.toPath().resolve("alias"), serverFolder.toPath().resolve("real"));
+
+		assertEquals("/doc.pdf", provider.js_convertToRemoteJSFile("/doc.pdf").js_getAbsolutePath());
+		assertEquals("/a/b/c.txt", provider.js_convertToRemoteJSFile("/a/b/c.txt").js_getAbsolutePath());
+		assertEquals("/b.txt", provider.js_convertToRemoteJSFile("/a/../b.txt").js_getAbsolutePath());
+		assertEquals("/alias/n.txt", provider.js_convertToRemoteJSFile("/alias/n.txt").js_getAbsolutePath());
+	}
+
+	@Test
+	public void getRemoteFolderContentsRejectsEscapingFolders() throws Exception
+	{
+		Path outside = outside();
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_getRemoteFolderContents("/../outsidearea")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_getRemoteFolderContents("/a/../..")));
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void getRemoteFolderContentsRejectsAnOutsideSymlinkedFolder() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_getRemoteFolderContents("/link")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_getRemoteFolderContents(remoteJS("link"))));
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void getRemoteFolderContentsOfAnInsideFolderStillListsIt() throws Exception
+	{
+		write("server/sub/one.txt", new byte[] { 1 });
+		write("server/sub/two.txt", new byte[] { 2 });
+
+		JSFile[] files = provider.js_getRemoteFolderContents("/sub");
+
+		assertEquals(2, files.length);
+		assertEquals(2, provider.js_getRemoteFolderContents("/x/../sub").length);
+	}
+
+	@Test
+	public void streamFilesFromServerRejectsEscapingServerPathsAndLeavesTheLocalTargetAlone() throws Exception
+	{
+		Path outside = outside();
+		JSFile local = new JSFile(tempDir.resolve("download.txt").toFile(), web);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesFromServer(local, "/../outsidearea/marker.txt")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesFromServer(local, "/a/../../outsidearea/marker.txt")));
+		assertFalse(tempDir.resolve("download.txt").toFile().exists(), "the local target is not created");
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void streamFilesFromServerRejectsPathsThroughAnOutsideSymlink() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+		JSFile local = new JSFile(tempDir.resolve("download.txt").toFile(), web);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesFromServer(local, "/link/marker.txt")));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_streamFilesFromServer(local, remoteJS("link/marker.txt"))));
+		assertFalse(tempDir.resolve("download.txt").toFile().exists(), "the local target is not created or truncated");
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void deleteFolderOfARemoteFolderWithAnOutsideSymlinkedSubFolderIsRejected() throws Exception
+	{
+		Path outside = outside();
+		// safe files named before and after the link: listFiles order is not guaranteed, so whichever comes first, nothing may be deleted
+		// before the bad entry of the level is rejected
+		String[] safe = { "dir/a-ok.txt", "dir/b-ok.txt", "dir/y-ok.txt", "dir/z-ok.txt" };
+		for (String s : safe)
+		{
+			write("server/" + s, new byte[] { 1 });
+		}
+		directoryLink(serverFolder.toPath().resolve("dir/m-link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_deleteFolder(remoteJS("dir"), false)));
+
+		assertOutsideUntouched(outside);
+		for (String s : safe)
+		{
+			assertTrue(new File(serverFolder, s).exists(), "all entries of the level are checked before anything is deleted: " + s);
+		}
+		assertTrue(isLink(serverFolder.toPath().resolve("dir/m-link")));
+	}
+
+	@Test
+	public void deleteFolderOfARemoteFolderWithANestedOutsideLinkIsRejectedAndKeepsTheOutsideFile() throws Exception
+	{
+		Path outside = outside();
+		String[] safe = { "dir/deeper/a-ok.txt", "dir/deeper/b-ok.txt", "dir/deeper/y-ok.txt", "dir/deeper/z-ok.txt" };
+		for (String s : safe)
+		{
+			write("server/" + s, new byte[] { 1 });
+		}
+		directoryLink(serverFolder.toPath().resolve("dir/deeper/m-link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_deleteFolder(remoteJS("dir"), false)));
+
+		assertOutsideUntouched(outside);
+		for (String s : safe)
+		{
+			assertTrue(new File(serverFolder, s).exists(), "nothing of the level with the bad entry is deleted: " + s);
+		}
+	}
+
+	@Test
+	public void deleteFolderOfARemoteFolderWithoutLinksDeletesEverything() throws Exception
+	{
+		write("server/dir/ok.txt", new byte[] { 1 });
+		write("server/dir/deeper/ok2.txt", new byte[] { 2 });
+
+		assertTrue(provider.js_deleteFolder(remoteJS("dir"), false));
+
+		assertFalse(new File(serverFolder, "dir").exists());
+	}
+
+	@Test
+	public void deleteFolderOfARemoteFolderWithAnInsideLinkAlsoEmptiesTheInsideTargetAndRemovesTheLink() throws Exception
+	{
+		// pre-existing, spec accepted behaviour (a link that points INSIDE cannot escape): deleteFolder follows the link (File.isDirectory follows it),
+		// deletes what the target contains, then deletes the link itself; the target folder itself is not deleted
+		Path outside = outside();
+		write("server/real/keep.txt", new byte[] { 1 });
+		write("server/dir/ok.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("dir/alias"), serverFolder.toPath().resolve("real"));
+
+		assertTrue(provider.js_deleteFolder(remoteJS("dir"), false));
+
+		assertFalse(new File(serverFolder, "dir").exists(), "the folder and the link in it are gone");
+		assertTrue(new File(serverFolder, "real").isDirectory(), "the target folder of the inside link is not deleted itself");
+		assertFalse(new File(serverFolder, "real/keep.txt").exists(), "the content reached through the inside link is deleted (the link is followed)");
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void deleteFileOfARemoteJSFileThroughAnOutsideLinkIsRejected() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_deleteFile(remoteJS("link/marker.txt"))));
+
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void copyFolderOfARemoteFolderWithAnOutsideSymlinkedSubFolderIsRejected() throws Exception
+	{
+		Path outside = outside();
+		write("server/dir/ok.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("dir/link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("dir"), remoteJS("copy"))));
+
+		assertOutsideUntouched(outside);
+		assertFalse(new File(serverFolder, "copy/link").exists(), "the outside content is not copied into the server folder");
+		assertFalse(new File(serverFolder, "copy/link/marker.txt").exists(), "the outside content is not copied into the server folder");
+	}
+
+	@Test
+	public void copyFolderChecksEveryElementOfARemoteSourceAtEveryLevel() throws Exception
+	{
+		// the top level folders pass the check, only the per element guard (source side) can see the link two levels down
+		Path outside = outside();
+		write("server/src/deeper/ok.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("src/deeper/link"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("src"), remoteJS("copy"))));
+
+		assertOutsideUntouched(outside);
+		assertFalse(new File(serverFolder, "copy/deeper/link").exists());
+		assertFalse(new File(serverFolder, "copy/deeper/link/marker.txt").exists());
+	}
+
+	@Test
+	public void copyFolderChecksEveryElementOfARemoteDestination() throws Exception
+	{
+		// the destination guard: dest/sub is a link to the outside area, so copying src/sub into it must be rejected before anything is written
+		Path outside = outside();
+		write("server/src/sub/new.txt", new byte[] { 1 });
+		write("server/dest/keep.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("dest/sub"), outside);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("src"), remoteJS("dest"))));
+
+		assertOutsideUntouched(outside);
+		assertFalse(Files.exists(outside.resolve("new.txt")), "nothing is written through the destination link");
+	}
+
+	@Test
+	public void copyFolderOfALocalSourceChecksEveryElementOfARemoteDestination() throws Exception
+	{
+		Path outside = outside();
+		write("localsrc/sub/new.txt", new byte[] { 1 });
+		write("server/dest/keep.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("dest/sub"), outside);
+		JSFile source = new JSFile(tempDir.resolve("localsrc").toFile(), web);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(source, remoteJS("dest"))));
+
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void copyFolderToARemoteDestinationThroughAnOutsideLinkIsRejected() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+		write("src/ok.txt", new byte[] { 1 });
+		JSFile source = new JSFile(tempDir.resolve("src").toFile(), web);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(source, remoteJS("link/copy"))));
+
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void copyFolderOfAnOutsideRemoteSourceIsRejected() throws Exception
+	{
+		Path outside = outside();
+		directoryLink(serverFolder.toPath().resolve("link"), outside);
+		JSFile destination = new JSFile(tempDir.resolve("copied").toFile(), web);
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("link"), destination)));
+
+		assertFalse(tempDir.resolve("copied").toFile().exists());
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void copyFolderOfARemoteFolderWithoutLinksStillCopies() throws Exception
+	{
+		write("server/dir/ok.txt", new byte[] { 1 });
+		write("server/dir/deeper/ok2.txt", new byte[] { 2 });
+
+		assertTrue(provider.js_copyFolder(remoteJS("dir"), remoteJS("copy")));
+
+		assertTrue(new File(serverFolder, "copy/ok.txt").isFile());
+		assertTrue(new File(serverFolder, "copy/deeper/ok2.txt").isFile());
+	}
+
+	@Test
+	public void getFolderContentsOfARemoteFolderLeavesOutEntriesThatPointOutside() throws Exception
+	{
+		Path outside = outside();
+		write("server/dir/ok.txt", new byte[] { 1 });
+		write("server/real/inside.txt", new byte[] { 1 });
+		directoryLink(serverFolder.toPath().resolve("dir/outlink"), outside);
+		directoryLink(serverFolder.toPath().resolve("dir/inlink"), serverFolder.toPath().resolve("real"));
+
+		JSFile[] entries = provider.js_getFolderContents(remoteJS("dir"));
+
+		java.util.List<String> names = new java.util.ArrayList<>();
+		for (JSFile entry : entries)
+		{
+			names.add(entry.js_getName());
+		}
+		java.util.Collections.sort(names);
+		assertEquals(java.util.List.of("inlink", "ok.txt"), names, "entries that point outside are not handed out, inside links are");
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void getFolderContentsOfARemoteFolderLeavesOutAFileSymlinkThatPointsOutside() throws Exception
+	{
+		Path outside = outside();
+		write("server/dir/ok.txt", new byte[] { 1 });
+		symlink(serverFolder.toPath().resolve("dir/outfile"), outside.resolve("marker.txt"));
+
+		JSFile[] entries = provider.js_getFolderContents(remoteJS("dir"));
+
+		assertEquals(1, entries.length, "the file link to the outside is not handed out");
+		assertEquals("ok.txt", entries[0].js_getName());
+		assertOutsideUntouched(outside);
+	}
+
+	@Test
+	public void readFileOfAnEntryThatIsAnOutsideSymlinkIsRejected() throws Exception
+	{
+		Path outside = outside();
+		symlink(serverFolder.toPath().resolve("outfile"), outside.resolve("marker.txt"));
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_readFile(remoteJS("outfile"), 3)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_readFile(remoteJS("outfile"))));
+
+		assertOutsideUntouched(outside);
+	}
+
+	// --- lexical '..' twins: a remote entry that was handed a '..' path (no link privilege needed) ---
+
+	@Test
+	public void deleteFileReadFileAndFolderContentsOfARemoteEntryReachedWithDotDotAreRejected() throws Exception
+	{
+		Path outside = outside();
+
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_deleteFile(remoteJS("../outsidearea/marker.txt"))));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_deleteFolder(remoteJS("../outsidearea"), false)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_readFile(remoteJS("../outsidearea/marker.txt"))));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_readFile(remoteJS("../outsidearea/marker.txt"), 3)));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_getFolderContents(remoteJS("../outsidearea"))));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("../outsidearea"), remoteJS("copy"))));
+		assertRejection(assertThrows(SecurityException.class, () -> provider.js_copyFolder(remoteJS("a"), remoteJS("../outsidearea/copy"))));
+
+		assertOutsideUntouched(outside);
+		assertFalse(new File(serverFolder, "copy").exists());
+	}
+
+	@Test
+	public void readFileOfAnEntryThatIsAnInsideSymlinkStillWorks() throws Exception
+	{
+		write("server/real.bin", FIVE);
+		symlink(serverFolder.toPath().resolve("alias.bin"), serverFolder.toPath().resolve("real.bin"));
+
+		assertArrayEquals(FIVE, provider.js_readFile(remoteJS("alias.bin")));
+	}
+
+	@Test
+	public void readFileOfAnEntryThroughAnInsideDirectoryLinkStillWorks() throws Exception
+	{
+		write("server/real/file.txt", FIVE);
+		directoryLink(serverFolder.toPath().resolve("link"), serverFolder.toPath().resolve("real"));
+
+		assertArrayEquals(FIVE, provider.js_readFile(remoteJS("link/file.txt")));
+		assertArrayEquals(java.util.Arrays.copyOf(FIVE, 3), provider.js_readFile(remoteJS("link/file.txt"), 3));
 	}
 }

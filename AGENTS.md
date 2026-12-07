@@ -314,6 +314,28 @@ Notes:
 - A new Serializable class in `com.servoy.j2db.dataprocessing` makes `BroadcastObjectInputFilterDriftTest` fail with the class list: add the exact name to the allow list (and a round-trip test) or to `NOT_SENT` with a reason.
 - `BufferedDataSet(String[], List)` keeps the given list, so a producer that passes `List.of`/`Arrays.asList` is dropped by the receiver (only `SafeArrayList`/`ArrayList` are allowed); `DataNotifyBroadCasterInitializeTest` was adjusted to use an `ArrayList` for that reason.
 
+### SVY-21868 — oauth plugin: FRAPPE provider, responseMode redirect url, debug url, reflection errors, landing servlet
+
+Covers the five fixes in `com.servoy.extensions.plugins.oauth`: `OAuthProviders.FRAPPE` can be built (`FrappeApi.instance(domain)`, a null/blank domain
+throws "The FRAPPE provider needs a domain, set it with serviceBuilder.domain(...)"), `responseMode("fragment")` (any case) sends the redirect url through
+`servoy-service/oauth` (`"query"` keeps the plain url), `getUsedAuthorizationURL(String)` only builds the scribejava service (no callback, executor,
+`showURL`, global methods, refresh or client credentials call), `CustomApiBuilder.withAccessTokenExtractor`/`withClientAuthentication` throw the plugin
+message instead of `ClassNotFoundException`/`NoSuchMethodException`, and `OAuthLandingServlet.doGet` answers 404 without path info.
+
+| Test class | Type | Covers |
+|-----------|------|--------|
+| `OAuthProviderTest` | Plain JUnit 6 + Mockito | every provider constant creatable (`everyProviderConstantCanBeCreated` has no failing constant), `frappeNeedsADomain` (null/empty/blank), `frappeUsesTheDomain` (token and authorization urls), responseMode fragment / `Fragment` (landing servlet url) and query / `QUERY` (plain url) redirect url, invalid mode still throws |
+| `OAuthServiceBuilderTest` | Plain JUnit 6 + Mockito | debug url for a provider without callback and without side effects (executor, `showURL`, global methods), with `responseMode("fragment")` (landing servlet redirect url), with refresh token + client credentials (`FakeHttpClient` records no request), invalid api, FRAPPE with/without domain |
+| `CustomApiBuilderTest` | Plain JUnit 6 | unknown class and class without `instance()` give the exact plugin message and the plain `Exception` type, for both methods |
+| `OAuthLandingServletTest` | Plain JUnit 6 + Mockito | no path info: `sendError(404)`, no writer, no content type; requests with path info unchanged |
+
+Notes:
+- FRAPPE urls are `<domain>/api/method/frappe.integrations.oauth2.authorize` and `.get_token` (`FrappeApi.instance(String)`, scribejava 8.3.3).
+- `responseMode("fragment")` changes the registered redirect url to `.../servoy-service/oauth/solutions/<solution>/m/<deeplink>` (release note); this is
+  what the javadoc and `isFragmentResponse()` already described, only the assignment of the field was missing.
+- The precedence in `isFragmentResponse()` is intentionally unchanged: a `token`/`id_token` response type uses the landing servlet url, also with
+  `responseMode("query")`. Letting an explicit mode win was rejected as a breaking change.
+
 ### SVY-21867 — JWT shared secret no longer copied to JVM system properties
 
 Covers `JWTServer.initialize()` (plugin `com.servoy.extensions.plugins.jwt`): the `jwt.*` server settings, incl.
@@ -328,6 +350,55 @@ Notes:
 - `initializeDoesNotCopyJwtSettingsToSystemProperties` asserts no `jwt.*` (nor other) setting becomes a system
   property; `initializeSurvivesAFailingRemoteServiceRegistration` asserts no system property and that
   `getSecret` still serves a connected NG client. The `getSecret` tests are unchanged.
+
+### SVY-21859 — XXE hardening of XML parsing (XmlReader + pdf_forms)
+
+Covers `SecureXml.newSecureDocumentBuilderFactory()` / `newSecureDocumentBuilder()` (identical package-private copy in `plugins.xmlreader` and `plugins.pdf_forms.servlets`, because the plugin jars are separate) and its use in `XmlReaderProvider` and `PDFServlet.doPost`: a DOCTYPE is accepted and parsed but inert (no external DTD loaded, no external general/parameter entities, no XInclude, expansion bounded by secure processing; the builder carries an empty `EntityResolver`).
+
+| Test class | Package | Type | Covers |
+|-----------|---------|------|--------|
+| `XmlReaderProviderTest` (extended) | `com.servoy.extensions.plugins.xmlreader` | Plain JUnit 6, `@TempDir` | External entity (string, File, path, JSFile, deprecated `readXmlDocument`): secret never in the returned tree, external DTD + parameter entity (local file URL only), billion-laughs bomb returns `null`, plain / internal-subset / XHTML DOCTYPE parsed with real node names and text, encoding regression (ISO-8859-1 declaration, UTF-8 BOM, UTF-16, string with XML declaration) |
+| `SecureXmlParityTest` | `com.servoy.extensions.plugins.xmlreader` | One `@ParameterizedTest` set over both copies, loaded reflectively | DOCTYPE parses, external DTD not loaded, empty entity resolver, undefined entity is an error, plain document parses, expand-entity-references at default and XInclude off, all feature flags read back, XInclude not processed, external entity not resolved; fail closed (AC7): a test-local `FailingFactory` (installed via the `javax.xml.parsers.DocumentBuilderFactory` system property, guarded by `@ResourceLock`) refuses each of the four required `setFeature` calls in turn and `newSecureDocumentBuilderFactory()` must throw `ParserConfigurationException` on both copies; one test asserts both copies expose identical settings |
+| `PDFServletTest` (extended) | `com.servoy.extensions.plugins.pdf_forms.servlets` | Plain JUnit 6 + Mockito (as the existing tests) | A non-FDF body with an external entity pointing to a temp file: secret not in the statements, response or body; a plain DOCTYPE in an XFA submission is still read and stored (`aPlainDoctypeInAnXfaSubmissionIsStillReadAsXml`); `anXfaSubmissionIsReadAsXml` stays green |
+
+Notes:
+- Behaviour asserted on purpose: documents with a DOCTYPE are still parsed (a DOCTYPE is accepted but inert); an external entity reference is skipped and its file content never appears; internal entities are still expanded.
+- No network: only `file:` URLs of `@TempDir` files are used. No sleeps; the bomb exceeds the secure processing entity limit and is rejected by the parser.
+- If a new XML parse site is added in this repo, use the `SecureXml` helper of that plugin and keep both copies identical (the parity test fails when they drift).
+
+### SVY-21865 — file plugin (browser clients): streamFilesToServer keeps the remote target folder, readFile(JSFile, size) honours size
+
+Covers `FileProvider.js_streamFilesToServer` (a remote JSFile target keeps its sub folder, a target without extension is a folder, a non-remote JSFile target
+still uses the name only, `..` in a remote target is rejected with a SecurityException and nothing is written outside the upload folder) and
+`FileProvider.readFile(Object, long)` (size honoured for local, remote and upload-only JSFiles: smaller, equal, larger, 0 gives an empty array, negative and the no-size overload give everything).
+
+| Test class | Package | Type | Runner |
+|-----------|---------|------|--------|
+| `FileProviderWebClientTest` (extended; replaces `uploadToARemoteJSFileOnlyUsesItsName` and `readFileOfAJSFileReturnsAllBytes`) | `com.servoy.extensions.plugins.file` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter) + the Mockito mocks the class already uses, real files in `@TempDir` | CI: surefire `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
+
+### SVY-21860 — file plugin: server paths stay inside the default folder (`..` and symbolic links)
+
+Covers `FilePluginUtils.checkParentFile` / `resolveInside` and every entry point that maps a script supplied server path onto the default (server) folder: `js_streamFilesToServer`, `js_convertToRemoteJSFile`, `getRemoteFolderContents`, `js_streamFilesFromServer`, `JSFile.js_convertToRemote`, `RemoteFile` (`renameTo`, `delete` and every method that touches the disk, via `checkInside()`), the recursive `deleteFolder`/`copyFolder` (per element check) and the `getFolderContents` filtering. Rejections are a `SecurityException` with the constant message "Browsing on the server out of the defaultFolder is not allowed" (never the path).
+
+| Test class | Package | Type | Covers |
+|-----------|---------|------|--------|
+| `FilePluginUtilsTest` (extended) | `com.servoy.extensions.plugins.file` (in `com.servoy.extensions/test`) | Plain JUnit 6, `@TempDir` | `checkParentFile`/`resolveInside`: `..`, `a/../../x`, `../../etc/passwd`, sibling prefix `server2`, folder itself, direct/nested child, `a/../b` inside, null, NUL, relative base, `\\` only where it is a separator (decided on `File.separatorChar`, no Assumptions), non existing base fails closed, normalized return value (no `..` left), message never contains the path. Nested `Symlinks`: link to outside (new, existing child, the link itself), `link/../x.txt` (round-1 bypass), link to inside (allowed), final component link (outside rejected, inside allowed), dangling link (outside rejected, inside allowed, `..` target rejected), link chains, symlinked base folder, sibling prefix via link, message without path/link target |
+| `FileProviderWebClientTest` (extended) | same | Plain JUnit 6 + the Mockito mocks the class already uses | `uploadOutsideTheServerFolderIsRejected` enabled; String/remote JSFile upload escapes and through a symlinked sub-folder; `js_convertToRemoteJSFile`, `js_getRemoteFolderContents`, `js_streamFilesFromServer` (local target untouched), `deleteFolder`/`copyFolder` over a remote folder with an outside link (marker intact), `getFolderContents` filtering outside entries, `readFile` of an outside link entry; legitimate paths (`/a/../b`, inside link, plain folders) unchanged |
+| `RemoteFileTest` (extended) | same | Plain JUnit 6, `@TempDir` | lexical `..` twins that need no link: every disk method (getBytes/setBytes/getInputStream/getContentType/getFile/exists/delete/list/listFiles/getFolderContent/createNewFile/mkdir/mkdirs/setLastModified/setReadOnly/renameTo/size/isDirectory/isFile/lastModified) on `new RemoteFile(new File(main, "../outsidearea/marker.txt"), main, null)` throws the constant message and the outside area stays untouched (removing any `checkInside()` makes it fail); `renameTo` (`..`, through an outside link, outside source; SecurityException not wrapped; outside file survives, source not moved), `delete` (outside link rejected, inside link deleted as a link), getBytes/setBytes/getInputStream/getContentType/getFile/exists/list/listFiles/getFolderContent/createNewFile/mkdir/mkdirs/setLastModified/setReadOnly on an outside link entry, main folder itself passes, inside link works, `contains` |
+| `JSFileTest` (extended) | same | Plain JUnit 6, `@TempDir` | `js_convertToRemote` with `/../x` (and variants) and `/link/x` writes nothing outside, `/a/../b.txt` and inside link still work, `toString` of an outside entry does not throw (also the `..` twin, plus `js_deleteFile`/`js_exists`/`jsFunction_getBytes`/`js_setBytes` on a `..` entry) |
+| `SymlinkSupport` (helper) | same | Test helper | `directoryLink()` (symbolic link, on Windows without the privilege a directory junction via `cmd /c mklink /J`), `symlink()` (file links, dangling, relative/`..` targets: symbolic link only), `isLink()` (true for symbolic links and junctions), `JunctionCleanup` (JUnit extension, removes junctions before `@TempDir` cleanup), `outsideArea()` (sibling folder with `marker.txt`), `markerIntact()` |
+
+Notes:
+- Containment is two step: lexical (`normalize()` + `Path.startsWith`, component based, never string prefix), then `toRealPath()` of the candidate (or of its deepest existing ancestor, a dangling link is judged on where it points) against the `toRealPath()` of the base folder. Any failure is a rejection (fail closed). A `File` that still contains `..` is rejected by `checkParentFile`.
+- `resolveInside` returns the normalized file (what is checked is what is used), so `/link/../x.txt` becomes `x.txt` inside the folder instead of being resolved by the OS through the link.
+- Recursive `deleteFolder`/`copyFolder` on a remote folder check every element (a link in a sub folder can point out); `deleteFolder` checks a whole level before deleting anything in it.
+- Link helpers: tests that link a DIRECTORY use `SymlinkSupport.directoryLink(link, target)`: a symbolic link when possible, otherwise on Windows a directory junction (`cmd /c mklink /J`, needs no privilege, absolute target). Whether symbolic links work is decided once by a locale independent probe; after a successful probe every failure of a real link creation is a real error (not a skip). File links, dangling links and relative/`..` targets can only be symbolic links (`SymlinkSupport.symlink`) and are skipped on a machine without the privilege. NIO does not report junctions as symbolic links: use `SymlinkSupport.isLink(path)`. Test classes that create junctions carry `@ExtendWith(SymlinkSupport.JunctionCleanup.class)`, which deletes the junction itself (never its target) before the @TempDir cleanup, so the cleanup can't follow it and lose the outside marker.
+- Skipping: `Assumptions.abort` in `SymlinkSupport` is the only skip, used when neither a symbolic link nor (directories, Windows) a junction can be created. CI switch: system property `svy.symlinks.required=true` (surefire `-Dsvy.symlinks.required=true`, or a JVM arg of the JUnit launch) turns that skip into a failure, so a CI that can't create links does not report green. Set it on the Linux CI; there the skipped count of the link tests must be 0. On a Windows machine without the privilege the directory link tests run through junctions, only the file/dangling/relative-target link tests (11 in 3 classes: 7 in `FilePluginUtilsTest`, 3 in `FileProviderWebClientTest`, 1 in `RemoteFileTest`) are skipped; developer mode or an elevated shell runs them all.
+- `deleteFolder` on a remote folder that contains a link pointing INSIDE the folder follows that link (File.isDirectory follows it): the content of the target is deleted, then the link; the target folder itself stays. This is the pre-existing behaviour, a link that points inside can't escape; `deleteFolderOfARemoteFolderWithAnInsideLinkAlsoEmptiesTheInsideTargetAndRemovesTheLink` pins it.
+- The link loop test (`a -> b`, `b -> a`) covers the MAX_LINK_DEPTH fail closed branch (symbolic links only, a junction needs an existing target). A resolution IOException other than a missing base can't be provoked deterministically with plain files (needs a file system fault), so only the missing base is tested.
+- Known residual (TOCTOU): check and use are separate steps, a link created or swapped in between can still escape. Not closable with java.io / java.nio.file path checks alone.
+- Rename/delete judge a final symlink component on its real target (outside: rejected, inside: allowed, the link itself is deleted/renamed).
+- No network, no sleeps, real files in `@TempDir` only (the outside area is a sibling folder of the server folder inside the same `@TempDir`).
 
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.

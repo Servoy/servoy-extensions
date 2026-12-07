@@ -16,6 +16,12 @@
  */
 package com.servoy.extensions.plugins.file;
 
+import static com.servoy.extensions.plugins.file.SymlinkSupport.MESSAGE;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.directoryLink;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.isLink;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.markerIntact;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.outsideArea;
+import static com.servoy.extensions.plugins.file.SymlinkSupport.symlink;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,10 +43,12 @@ import java.util.Arrays;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
+@ExtendWith(SymlinkSupport.JunctionCleanup.class)
 public class RemoteFileTest
 {
 	private static final byte[] PDF = "%PDF-1.4 body".getBytes(StandardCharsets.US_ASCII);
@@ -403,6 +411,249 @@ public class RemoteFileTest
 		assertTrue(same.equals(f));
 		assertEquals(f.hashCode(), same.hashCode());
 		assertFalse(f.equals(remote("b.txt")));
+	}
+
+	// --- SVY-21860: containment in the server folder (lexically and through symbolic links) ---
+
+	private Path outside;
+
+	/** a symlinked sub folder 'link' in the server folder that points at the outside area (marker.txt) */
+	private void linkToOutside() throws Exception
+	{
+		outside = outsideArea(tempDir);
+		directoryLink(main.toPath().resolve("link"), outside);
+	}
+
+	private void assertRejected(org.junit.jupiter.api.function.Executable call)
+	{
+		assertEquals(MESSAGE, assertThrows(SecurityException.class, call).getMessage());
+	}
+
+	private void assertOutsideIntact() throws Exception
+	{
+		assertTrue(markerIntact(outside));
+		assertArrayEquals(new String[] { "marker.txt" }, outside.toFile().list(), "nothing was created next to the marker file");
+	}
+
+	@Test
+	public void mainFolderItselfPassesTheContainmentChecks() throws Exception
+	{
+		RemoteFile root = new RemoteFile(main, main, null);
+
+		assertTrue(root.exists());
+		assertTrue(root.isDirectory());
+		assertEquals(0, root.list().length);
+		assertEquals(main, root.getFile());
+	}
+
+	@Test
+	public void renameToOutsideWithDotDotIsRejectedAndNothingMovesOrIsDeleted() throws Exception
+	{
+		outside = outsideArea(tempDir);
+		write("from.txt", new byte[] { 1 });
+		RemoteFile f = remote("from.txt");
+
+		assertRejected(() -> f.renameTo("/../outsidearea/marker.txt"));
+		assertRejected(() -> f.renameTo("/a/../../outsidearea/new.txt"));
+
+		assertTrue(new File(main, "from.txt").exists(), "the source is not moved");
+		assertOutsideIntact();
+	}
+
+	@Test
+	public void renameToThroughAnOutsideLinkIsRejectedAndTheOutsideFileSurvives() throws Exception
+	{
+		linkToOutside();
+		write("from.txt", new byte[] { 1 });
+		RemoteFile f = remote("from.txt");
+
+		assertRejected(() -> f.renameTo("/link/marker.txt")); // would replace the outside file (dest.delete() first)
+		assertRejected(() -> f.renameTo("/link/new.txt"));
+
+		assertTrue(new File(main, "from.txt").exists());
+		assertOutsideIntact();
+	}
+
+	@Test
+	public void renameOfASourceReachedThroughAnOutsideLinkIsRejected() throws Exception
+	{
+		linkToOutside();
+		RemoteFile source = remote("link/marker.txt");
+
+		assertRejected(() -> source.renameTo("/moved.txt"));
+
+		assertFalse(new File(main, "moved.txt").exists());
+		assertOutsideIntact();
+	}
+
+	@Test
+	public void renameThatThrowsASecurityExceptionIsNotWrappedInARuntimeException() throws Exception
+	{
+		write("from.txt", new byte[] { 1 });
+
+		RuntimeException e = assertThrows(RuntimeException.class, () -> remote("from.txt").renameTo("/../x.txt"));
+
+		assertEquals(SecurityException.class, e.getClass());
+	}
+
+	@Test
+	public void renameToInsideWithDotDotAndThroughAnInsideLinkStillWorks() throws Exception
+	{
+		write("from.txt", new byte[] { 1 });
+		write("real/keep.txt", new byte[] { 1 });
+		directoryLink(main.toPath().resolve("alias"), main.toPath().resolve("real"));
+
+		assertTrue(remote("from.txt").renameTo("/a/../b.txt"));
+		assertTrue(new File(main, "b.txt").exists());
+		assertTrue(remote("b.txt").renameTo("/alias/c.txt"));
+		assertTrue(new File(main, "real/c.txt").exists());
+	}
+
+	@Test
+	public void deleteOfAnEntryBehindAnOutsideLinkIsRejected() throws Exception
+	{
+		linkToOutside();
+
+		assertRejected(() -> remote("link/marker.txt").delete());
+		assertRejected(() -> remote("link").delete());
+
+		assertOutsideIntact();
+		assertTrue(isLink(main.toPath().resolve("link")));
+	}
+
+	@Test
+	public void deleteOfAFinalComponentLinkToAnOutsideFileIsRejectedAndOfAnInsideLinkDeletesTheLink() throws Exception
+	{
+		outside = outsideArea(tempDir);
+		symlink(main.toPath().resolve("outfile"), outside.resolve("marker.txt"));
+		write("target.txt", new byte[] { 1 });
+		symlink(main.toPath().resolve("infile"), main.toPath().resolve("target.txt"));
+
+		assertRejected(() -> remote("outfile").delete());
+		assertTrue(remote("infile").delete(), "an inside link is deleted as a link");
+
+		assertTrue(new File(main, "target.txt").exists(), "the target of the inside link stays");
+		assertFalse(Files.isSymbolicLink(main.toPath().resolve("infile")));
+		assertOutsideIntact();
+	}
+
+	@Test
+	public void deleteOfAnOrdinaryFileStillWorks() throws Exception
+	{
+		write("gone.txt", new byte[] { 1 });
+
+		assertTrue(remote("gone.txt").delete());
+		assertFalse(new File(main, "gone.txt").exists());
+	}
+
+	@Test
+	public void entriesBehindAnOutsideLinkCanNotBeReadWrittenListedOrAsked() throws Exception
+	{
+		linkToOutside();
+		RemoteFile entry = remote("link/marker.txt");
+		RemoteFile folder = remote("link");
+
+		assertRejected(entry::getBytes);
+		assertRejected(() -> entry.setBytes(new byte[] { 9 }, true));
+		assertRejected(() -> entry.setBytes(new byte[] { 9 }));
+		assertRejected(entry::getInputStream);
+		assertRejected(entry::getContentType);
+		assertRejected(entry::getFile);
+		assertRejected(entry::exists);
+		assertRejected(folder::listFiles);
+		assertRejected(folder::list);
+		assertRejected(() -> folder.getFolderContent(null, AbstractFile.ALL, AbstractFile.ALL, AbstractFile.ALL));
+		assertRejected(() -> remote("link/new.txt").createNewFile());
+		assertRejected(() -> remote("link/newdir").mkdir());
+		assertRejected(() -> remote("link/newdir/deeper").mkdirs());
+		assertRejected(() -> entry.setLastModified(1_000_000_000_000L));
+		assertRejected(entry::setReadOnly);
+
+		assertOutsideIntact();
+		assertTrue(new File(outside.toFile(), "marker.txt").canWrite(), "not made read-only");
+	}
+
+	/** an entry that was handed a '..' path: the lexical twin of the symlink tests, needs no link privilege */
+	private RemoteFile dotDot(String relativeToMain)
+	{
+		return new RemoteFile(new File(main, relativeToMain), main, null);
+	}
+
+	@Test
+	public void everyDiskMethodRejectsAnEntryReachedWithDotDotAndTouchesNothingOutside() throws Exception
+	{
+		outside = outsideArea(tempDir);
+		RemoteFile entry = dotDot("../outsidearea/marker.txt");
+		RemoteFile folder = dotDot("../outsidearea");
+		long modified = outside.resolve("marker.txt").toFile().lastModified();
+
+		assertRejected(entry::getBytes);
+		assertRejected(() -> entry.setBytes(new byte[] { 9 }, true));
+		assertRejected(() -> entry.setBytes(new byte[] { 9 }));
+		assertRejected(entry::getInputStream);
+		assertRejected(entry::getContentType);
+		assertRejected(entry::getFile);
+		assertRejected(entry::exists);
+		assertRejected(entry::delete);
+		assertRejected(folder::delete);
+		assertRejected(folder::listFiles);
+		assertRejected(folder::list);
+		assertRejected(() -> folder.getFolderContent(null, AbstractFile.ALL, AbstractFile.ALL, AbstractFile.ALL));
+		assertRejected(() -> entry.getFolderContent(null, AbstractFile.ALL, AbstractFile.ALL, AbstractFile.ALL));
+		assertRejected(() -> dotDot("../outsidearea/new.txt").createNewFile());
+		assertRejected(() -> dotDot("../outsidearea/newdir").mkdir());
+		assertRejected(() -> dotDot("../outsidearea/newdir/deeper").mkdirs());
+		assertRejected(() -> entry.setLastModified(1_000_000_000_000L));
+		assertRejected(entry::setReadOnly);
+		assertRejected(() -> entry.renameTo("/moved.txt"));
+		// the metadata methods of AbstractFile go through getFile()
+		assertRejected(entry::size);
+		assertRejected(entry::isDirectory);
+		assertRejected(entry::isFile);
+		assertRejected(entry::lastModified);
+
+		assertOutsideIntact();
+		assertEquals(modified, outside.resolve("marker.txt").toFile().lastModified(), "not touched");
+		assertTrue(outside.resolve("marker.txt").toFile().canWrite(), "not made read-only");
+		assertFalse(new File(main, "moved.txt").exists());
+	}
+
+	@Test
+	public void aDotDotEntryIsRejectedEvenWhenItWouldEndUpInside() throws Exception
+	{
+		// a File that still contains '..' is rejected by checkParentFile even when it would end up inside: callers hand in normalized files
+		write("a.txt", PDF);
+
+		assertRejected(() -> dotDot("sub/../a.txt").getBytes());
+	}
+
+	@Test
+	public void entriesBehindAnInsideLinkWorkAsBefore() throws Exception
+	{
+		write("real/a.txt", PDF);
+		directoryLink(main.toPath().resolve("alias"), main.toPath().resolve("real"));
+		RemoteFile entry = remote("alias/a.txt");
+
+		assertArrayEquals(PDF, entry.getBytes());
+		assertEquals("application/pdf", entry.getContentType());
+		assertTrue(entry.exists());
+		assertArrayEquals(new String[] { "/alias/a.txt" }, remote("alias").list());
+		assertTrue(entry.setBytes(new byte[] { 7 }));
+		assertArrayEquals(new byte[] { 7 }, Files.readAllBytes(main.toPath().resolve("real/a.txt")));
+	}
+
+	@Test
+	public void containsJudgesElementsFoundBelowTheFile() throws Exception
+	{
+		linkToOutside();
+		write("real/a.txt", new byte[0]);
+		directoryLink(main.toPath().resolve("alias"), main.toPath().resolve("real"));
+		RemoteFile root = new RemoteFile(main, main, null);
+
+		assertTrue(root.contains(new File(main, "real/a.txt")));
+		assertTrue(root.contains(new File(main, "alias")));
+		assertFalse(root.contains(new File(main, "link")));
+		assertFalse(root.contains(new File(main, "link/marker.txt")));
 	}
 
 	@Test

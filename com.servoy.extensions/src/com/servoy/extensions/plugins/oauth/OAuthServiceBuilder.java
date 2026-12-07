@@ -253,6 +253,7 @@ public class OAuthServiceBuilder implements IScriptable, IJavaScriptType
 	{
 		if ("fragment".equalsIgnoreCase(mode) || "query".equalsIgnoreCase(mode))
 		{
+			this.responseMode = mode;
 			additionalParameters.put("response_mode", mode);
 		}
 		else
@@ -352,8 +353,9 @@ public class OAuthServiceBuilder implements IScriptable, IJavaScriptType
 		String deeplink_name = getDeeplinkName();
 		String redirectURL = provider.getRedirectURL(deeplink_name, isFragmentResponse());
 		builder.callback(redirectURL);
-		OAuthService service = build(OAuthProvider.getApiInstance(api, _tenant, _domain));
-		return getAuthUrlBuilder(service).build();
+		// only build the scribejava service, the debug url must not run the login flow (refresh, client credentials, callback, showURL)
+		OAuth20Service service = builder.build(OAuthProvider.getApiInstance(api, _tenant, _domain));
+		return getAuthUrlBuilder(new OAuthService(service, _state)).build();
 	}
 
 	/**
