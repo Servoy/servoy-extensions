@@ -29,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import com.github.scribejava.apis.openid.OpenIdOAuth2AccessToken;
 import com.github.scribejava.core.exceptions.OAuthException;
 import com.github.scribejava.core.model.OAuth2AccessToken;
+import com.github.scribejava.core.model.OAuth2AccessTokenErrorResponse;
 import com.github.scribejava.core.model.OAuthRequest;
 import com.github.scribejava.core.model.Response;
 import com.github.scribejava.core.model.Verb;
@@ -142,6 +143,10 @@ public class OAuthService implements IScriptable, IJavaScriptType
 				this.accessTokenExpire = System.currentTimeMillis() + accessToken.getExpiresIn().longValue() * 1000;
 			}
 		}
+		catch (OAuth2AccessTokenErrorResponse e)
+		{
+			throw accessTokenError(e);
+		}
 		catch (IOException | InterruptedException | ExecutionException e)
 		{
 			log.error("Could not set the access token.", e);
@@ -165,6 +170,10 @@ public class OAuthService implements IScriptable, IJavaScriptType
 			{
 				this.accessTokenExpire = System.currentTimeMillis() + accessToken.getExpiresIn().longValue() * 1000;
 			}
+		}
+		catch (OAuth2AccessTokenErrorResponse e)
+		{
+			throw accessTokenError(e);
 		}
 		catch (IOException | InterruptedException | ExecutionException e)
 		{
@@ -207,10 +216,11 @@ public class OAuthService implements IScriptable, IJavaScriptType
 	public String refreshToken() throws Exception
 	{
 		if (accessToken == null) throw new Exception("Could not refresh the access token, the access token was not set on the service.");
-		if (Utils.stringIsEmpty(accessToken.getRefreshToken()) && Utils.stringIsEmpty(_refreshToken))
+		String refresh = getRefreshToken(); // access token first, remembered one as fallback
+		if (Utils.stringIsEmpty(refresh))
 			throw new Exception("Could not refresh the access token, the access token does not contain a refresh token.");
 
-		return refreshToken(accessToken.getRefreshToken(), accessToken.getScope());
+		return refreshToken(refresh, accessToken.getScope());
 	}
 
 	/**
@@ -307,7 +317,19 @@ public class OAuthService implements IScriptable, IJavaScriptType
 	public void revokeToken(String token) throws Exception
 	{
 		service.revokeToken(token);
-		accessTokenExpire = null;
+		if (token == null) return;
+		if (accessToken != null && token.equals(accessToken.getAccessToken()))
+		{
+			accessToken = null;
+			accessTokenExpire = null;
+		}
+		else if (accessToken != null && token.equals(accessToken.getRefreshToken()))
+		{
+			// the holder is immutable: replace it by a copy without the revoked refresh token
+			accessToken = new OAuth2AccessToken(accessToken.getAccessToken(), accessToken.getTokenType(), accessToken.getExpiresIn(), null,
+				accessToken.getScope(), accessToken.getRawResponse());
+		}
+		if (token.equals(_refreshToken)) _refreshToken = null;
 	}
 
 	/**
@@ -539,7 +561,7 @@ public class OAuthService implements IScriptable, IJavaScriptType
 	{
 		if (idToken == null && accessToken instanceof OpenIdOAuth2AccessToken)
 		{
-			((OpenIdOAuth2AccessToken)accessToken).getOpenIdToken();
+			idToken = ((OpenIdOAuth2AccessToken)accessToken).getOpenIdToken();
 		}
 		return idToken;
 	}
@@ -558,12 +580,28 @@ public class OAuthService implements IScriptable, IJavaScriptType
 				this.accessTokenExpire = System.currentTimeMillis() + accessToken.getExpiresIn().longValue() * 1000;
 			}
 		}
+		catch (OAuth2AccessTokenErrorResponse e)
+		{
+			throw accessTokenError(e);
+		}
 		catch (IOException | InterruptedException | ExecutionException e)
 		{
 			log.error("Could not set the access token.", e);
 			throw new Exception("Could not set the access token. See the log for more details");
 		}
 
+	}
+
+	/**
+	 * Builds the exception for a scribejava error response. Only the error code and description of the server are used:
+	 * the scribejava exception message is the raw response body, so the throwable is neither logged nor passed on.
+	 */
+	private Exception accessTokenError(OAuth2AccessTokenErrorResponse e)
+	{
+		String error = e.getError() != null ? e.getError().getErrorString() : "unknown";
+		log.error("Could not set the access token, the server answered: " + error + " " + e.getErrorDescription());
+		return new Exception("Could not set the access token: " + error +
+			(Utils.stringIsEmpty(e.getErrorDescription()) ? "" : " - " + e.getErrorDescription()));
 	}
 
 	public void setAccessTokenClientCredentialsGrant() throws Exception
@@ -575,6 +613,10 @@ public class OAuthService implements IScriptable, IJavaScriptType
 			{
 				this.accessTokenExpire = System.currentTimeMillis() + accessToken.getExpiresIn().longValue() * 1000;
 			}
+		}
+		catch (OAuth2AccessTokenErrorResponse e)
+		{
+			throw accessTokenError(e);
 		}
 		catch (IOException | InterruptedException | ExecutionException e)
 		{

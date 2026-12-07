@@ -147,15 +147,46 @@ public class OAuthServiceTest
 		assertNull(service.getAccessToken());
 	}
 
+	private static final String ERROR_WITH_DESCRIPTION = "{\"error\":\"invalid_grant\",\"error_description\":\"bad code\"}";
+
+	private void assertReportedError(Exception e, String expected, String secret)
+	{
+		assertEquals(Exception.class, e.getClass(), "not the scribejava type");
+		assertEquals(expected, e.getMessage());
+		assertFalse(e.getMessage().contains(secret), e.getMessage());
+	}
+
 	@Test
-	public void anOAuthErrorResponseIsNotCaught()
+	public void anOAuthErrorResponseIsReportedWithCodeAndDescription()
 	{
 		OAuthService service = service();
-		http.respond(400, "application/json", "{\"error\":\"invalid_grant\",\"error_description\":\"bad code\"}");
+		String expected = "Could not set the access token: invalid_grant - bad code";
+		http.respond(400, "application/json", ERROR_WITH_DESCRIPTION).respond(400, "application/json", ERROR_WITH_DESCRIPTION)
+			.respond(400, "application/json", ERROR_WITH_DESCRIPTION).respond(400, "application/json", ERROR_WITH_DESCRIPTION);
 
-		// current behaviour: OAuth2AccessTokenErrorResponse is not an IOException, so it reaches the script as is
-		Exception e = assertThrows(Exception.class, () -> service.setAccessToken("c"));
-		assertTrue(e.getMessage().contains("invalid_grant") || e.getMessage().contains("bad code"), e.getMessage());
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken("secret-code-1")), expected, "secret-code-1");
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken("secret-code-2", "write")), expected, "secret-code-2");
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken(AccessTokenRequestParams.create("secret-code-3"))), expected,
+			"secret-code-3");
+		assertReportedError(assertThrows(Exception.class, service::setAccessTokenClientCredentialsGrant), expected, "secret");
+		assertNull(service.getAccessToken());
+		assertEquals(4, http.requests.size());
+	}
+
+	@Test
+	public void anOAuthErrorResponseWithoutDescriptionOnlyHasTheCode()
+	{
+		OAuthService service = service();
+		http.respond(400, "application/json", "{\"error\":\"invalid_grant\"}").respond(400, "application/json", "{\"error\":\"invalid_grant\"}")
+			.respond(400, "application/json", "{\"error\":\"invalid_grant\"}").respond(400, "application/json", "{\"error\":\"invalid_grant\"}");
+		String expected = "Could not set the access token: invalid_grant";
+
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken("secret-code-1")), expected, "secret-code-1");
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken("secret-code-2", "write")), expected, "secret-code-2");
+		assertReportedError(assertThrows(Exception.class, () -> service.setAccessToken(AccessTokenRequestParams.create("secret-code-3"))), expected,
+			"secret-code-3");
+		assertReportedError(assertThrows(Exception.class, service::setAccessTokenClientCredentialsGrant), expected, "secret");
+		assertNull(service.getAccessToken());
 	}
 
 	@Test
@@ -170,7 +201,8 @@ public class OAuthServiceTest
 		assertTrue(http.last().body().contains("grant_type=client_credentials"), http.last().body());
 
 		http.fail(new IOException("down"));
-		assertThrows(Exception.class, service::setAccessTokenClientCredentialsGrant);
+		Exception e = assertThrows(Exception.class, service::setAccessTokenClientCredentialsGrant);
+		assertEquals("Could not set the client credentials access token. See the log for more details", e.getMessage());
 	}
 
 	@Test
@@ -265,10 +297,30 @@ public class OAuthServiceTest
 		http.token("at-1", Integer.valueOf(3600), null, null);
 		service.refreshToken("rt-kept", null);
 
-		// current behaviour (bug): the remembered refresh token passes the "has a refresh token" check, but refreshToken()
-		// then sends the (empty) refresh token of the current access token instead of the remembered one
-		Exception e = assertThrows(Exception.class, service::refreshToken);
-		assertEquals("Could not refresh the access token, the provided refresh token is blank.", e.getMessage());
+		http.token("at-2", Integer.valueOf(3600), null, null);
+		assertEquals("at-2", service.refreshToken());
+		assertTrue(http.last().body().contains("refresh_token=rt-kept"), http.last().body());
+
+		// keeps working: the remembered token is sent again every time
+		http.token("at-3", Integer.valueOf(3600), null, null);
+		assertEquals("at-3", service.refreshToken());
+		assertTrue(http.last().body().contains("refresh_token=rt-kept"), http.last().body());
+		assertEquals("at-3", service.getAccessToken());
+		assertEquals("rt-kept", service.getRefreshToken());
+	}
+
+	@Test
+	public void refreshMessagesAreUnchanged() throws Exception
+	{
+		OAuthService none = service();
+		Exception notSet = assertThrows(Exception.class, none::refreshToken);
+		assertEquals("Could not refresh the access token, the access token was not set on the service.", notSet.getMessage());
+
+		OAuthService noRefresh = serviceWithToken(Integer.valueOf(3600), null);
+		Exception missing = assertThrows(Exception.class, noRefresh::refreshToken);
+		assertEquals("Could not refresh the access token, the access token does not contain a refresh token.", missing.getMessage());
+		Exception blank = assertThrows(Exception.class, () -> noRefresh.refreshToken(" ", null));
+		assertEquals("Could not refresh the access token, the provided refresh token is blank.", blank.getMessage());
 	}
 
 	@Test
@@ -296,8 +348,87 @@ public class OAuthServiceTest
 		assertEquals("https://auth.example/revoke", http.last().url());
 		assertTrue(http.last().body().contains("token=at-1"), http.last().body());
 		assertThrows(Exception.class, service::getAccessExpiresIn);
-		// current behaviour: the revoked access token is still on the service
+		assertNull(service.getAccessToken());
+	}
+
+	private OAuthService revocableService(String refreshToken) throws Exception
+	{
+		OAuthService service = service(null, new CustomApiBuilder(AUTH, TOKEN).withRevokeTokenEndpoint("https://auth.example/revoke"));
+		http.token("at-1", Integer.valueOf(3600), refreshToken, "read");
+		service.setAccessToken("c");
+		return service;
+	}
+
+	@Test
+	public void revokingTheRefreshTokenClearsItAndKeepsTheAccessToken() throws Exception
+	{
+		OAuthService service = revocableService("rt-1");
+		http.respond(200, "text/plain", "");
+
+		service.revokeToken("rt-1");
+
+		assertTrue(http.last().body().contains("token=rt-1"), http.last().body());
+		assertNull(service.getRefreshToken());
 		assertEquals("at-1", service.getAccessToken());
+		assertTrue(service.getAccessExpiresIn() > 3590);
+		assertThrows(Exception.class, service::refreshToken);
+	}
+
+	@Test
+	public void revokingTheRememberedRefreshTokenClearsIt() throws Exception
+	{
+		OAuthService service = service(null, new CustomApiBuilder(AUTH, TOKEN).withRevokeTokenEndpoint("https://auth.example/revoke"));
+		http.token("at-1", Integer.valueOf(3600), null, null);
+		service.refreshToken("rt-kept", null);
+		assertEquals("rt-kept", service.getRefreshToken());
+		http.respond(200, "text/plain", "");
+
+		service.revokeToken("rt-kept");
+
+		assertNull(service.getRefreshToken());
+		assertEquals("at-1", service.getAccessToken());
+	}
+
+	@Test
+	public void revokingTheAccessTokenKeepsTheRefreshToken() throws Exception
+	{
+		OAuthService service = revocableService("rt-1");
+		http.respond(200, "text/plain", "");
+
+		service.revokeToken("at-1");
+
+		assertTrue(http.last().body().contains("token=at-1"), http.last().body());
+		assertNull(service.getAccessToken());
+		assertThrows(Exception.class, service::getAccessExpiresIn);
+		assertFalse(service.isAccessTokenExpired());
+	}
+
+	@Test
+	public void revokingAnUnknownTokenChangesNothing() throws Exception
+	{
+		OAuthService service = revocableService("rt-1");
+		http.respond(200, "text/plain", "");
+
+		service.revokeToken("something-else");
+
+		assertTrue(http.last().body().contains("token=something-else"), http.last().body());
+		assertEquals("at-1", service.getAccessToken());
+		assertEquals("rt-1", service.getRefreshToken());
+		assertTrue(service.getAccessExpiresIn() > 3590);
+	}
+
+	@Test
+	public void aFailingRevokeCallChangesNothing() throws Exception
+	{
+		OAuthService service = revocableService("rt-1");
+		http.fail(new IOException("down")).fail(new IOException("down"));
+
+		assertThrows(Exception.class, () -> service.revokeToken("at-1"));
+		assertThrows(Exception.class, () -> service.revokeToken("rt-1"));
+
+		assertEquals("at-1", service.getAccessToken());
+		assertEquals("rt-1", service.getRefreshToken());
+		assertTrue(service.getAccessExpiresIn() > 3590);
 	}
 
 	// --- resource requests ---
@@ -406,13 +537,30 @@ public class OAuthServiceTest
 	}
 
 	@Test
-	public void idTokenOfAnOpenIdTokenResponseIsNotReturned() throws Exception
+	public void idTokenOfAnOpenIdTokenResponseIsReturned() throws Exception
 	{
 		OAuthService service = service(null, new CustomApiBuilder(AUTH, TOKEN).withAccessTokenExtractor(OAuthTokenExtractors.OpenIdJson));
 		http.respond(200, "application/json", "{\"access_token\":\"at\",\"token_type\":\"bearer\",\"id_token\":\"oid.jwt\"}");
 		service.setAccessToken("c");
 
-		// current behaviour (bug): getIdToken() reads the OpenID token of the access token but does not assign it
-		assertNull(service.getIdToken());
+		assertEquals("oid.jwt", service.getIdToken());
+		assertEquals("oid.jwt", service.getIdToken());
+	}
+
+	@Test
+	public void anExplicitIdTokenWinsOverTheOneOfTheResponse() throws Exception
+	{
+		OAuthService service = service(null, new CustomApiBuilder(AUTH, TOKEN).withAccessTokenExtractor(OAuthTokenExtractors.OpenIdJson));
+		http.respond(200, "application/json", "{\"access_token\":\"at\",\"token_type\":\"bearer\",\"id_token\":\"oid.jwt\"}");
+		service.setAccessToken("c");
+		service.setIdToken("explicit.jwt");
+
+		assertEquals("explicit.jwt", service.getIdToken());
+	}
+
+	@Test
+	public void aPlainAccessTokenHasNoIdToken() throws Exception
+	{
+		assertNull(serviceWithToken(Integer.valueOf(3600), "rt-1").getIdToken());
 	}
 }

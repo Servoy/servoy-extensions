@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -60,10 +59,13 @@ public class OAuthResponsesTest
 	}
 
 	@Test
-	public void aSuccessfulResponseWithoutContentTypeFails()
+	public void aSuccessfulResponseWithoutContentTypeIsBinary()
 	{
-		// current behaviour (bug): the Content-Type header is used without a null check
-		assertThrows(NullPointerException.class, () -> ResponseFactory.create(text(200, null, "x")));
+		OAuthResponse response = ResponseFactory.create(new Response(200, "OK", Map.of(), new ByteArrayInputStream(new byte[] { 7, 8 })));
+
+		assertEquals(OAuthResponseBinary.class, response.getClass());
+		assertEquals(200, response.getCode());
+		assertArrayEquals(new byte[] { 7, 8 }, ((OAuthResponseBinary)response).getContent());
 	}
 
 	@Test
