@@ -41,6 +41,8 @@ class FakeDatagramSocket extends DatagramSocket
 	private final Deque<Object> incoming = new ArrayDeque<>();
 	private volatile boolean closed;
 	IOException sendError;
+	/** The port this fake pretends to be bound to; the unbound super class reports -1. */
+	int localPort = 5555;
 
 	FakeDatagramSocket() throws SocketException
 	{
@@ -79,6 +81,12 @@ class FakeDatagramSocket extends DatagramSocket
 	{
 		if (sendError != null) throw sendError;
 		sent.add(new Sent(Arrays.copyOf(p.getData(), p.getLength()), p.getAddress().getHostAddress(), p.getPort()));
+	}
+
+	@Override
+	public int getLocalPort()
+	{
+		return localPort;
 	}
 
 	@Override

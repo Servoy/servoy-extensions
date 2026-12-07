@@ -283,6 +283,17 @@ Notes:
   call order (authorization, incl. `ws_authenticate`, before any body access); GET/DELETE unchanged.
 - Bodies are neutral (`{}`), only charset names are used as test input.
 
+### SVY-21873 — udp plugin: writeUTF/readUTF, getHost, sendPacket port, early buffer access
+
+Covers the fixes in `com.servoy.extensions.plugins.udp`: `JSPacket.writeUTF` returns `utflen + 4` (0 and nothing written
+when the 4 byte prefix plus string does not fit), `readUTF` reads 3 byte characters (euro, CJK), `getHost` returns the literal
+IP (`null` without an address), `UDPSocket.sendPacket(host, packet)` uses the local port, and `getReceivedPacket`/`testPacket`
+work before `start()` / `js_startSocket()`.
+
+| Test class | Package | Type | Runner |
+|-----------|---------|------|--------|
+| `JSPacketTest`, `UDPSocketTest`, `UDPProviderTest` | `com.servoy.extensions.plugins.udp` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), no network: `FakeDatagramSocket` records sends (its `localPort` is settable), the provider tests bind loopback sockets only | CI: surefire `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`, one `className` per run) |
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 

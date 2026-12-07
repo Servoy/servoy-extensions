@@ -398,7 +398,7 @@ public class JSPacket implements IScriptable, IJavaScriptType
 		}
 
 		byte[] bytearr = enclosed.getData();
-		if (utflen + index >= bytearr.length)
+		if (index + 4 + utflen > bytearr.length)
 		{
 			return 0;
 		}
@@ -425,7 +425,7 @@ public class JSPacket implements IScriptable, IJavaScriptType
 			}
 		}
 		if (index > writtenBytes) writtenBytes = index;
-		return utflen + 2;
+		return utflen + 4;
 	}
 
 	public String readUTF(Integer length)
@@ -487,7 +487,7 @@ public class JSPacket implements IScriptable, IJavaScriptType
 						case 14 :
 							/* 1110 xxxx 10xx xxxx 10xx xxxx */
 							count += 3;
-							if (count > utflen) throw new UTFDataFormatException("malformed input: partial character at end"); //$NON-NLS-1$
+							if (count - index > utflen) throw new UTFDataFormatException("malformed input: partial character at end"); //$NON-NLS-1$
 							char2 = bytearr[count - 2];
 							char3 = bytearr[count - 1];
 							if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80)) throw new UTFDataFormatException(
@@ -537,7 +537,11 @@ public class JSPacket implements IScriptable, IJavaScriptType
 
 	public String getHost()
 	{
-		return enclosed.getAddress().toString().substring(1);
+		java.net.InetAddress address = enclosed.getAddress();
+		// a packet that was not received/sent yet has no address
+		if (address == null) return null;
+		// literal IP only (no host name, no reverse lookup)
+		return address.getHostAddress();
 	}
 
 	public int getPort()
