@@ -231,11 +231,28 @@ public class UDPProviderTest
 	}
 
 	@Test
-	public void beforeStartThereIsNoBuffer()
+	public void beforeStartTheBufferIsEmptyAndPacketsAreQueued() throws Exception
 	{
-		// current behaviour (bug): the buffer is only created by startSocket
-		assertThrows(NullPointerException.class, provider::js_getReceivedPacket);
-		assertThrows(NullPointerException.class, () -> provider.js_testPacket(provider.js_createNewPacket()));
+		JSPacket packet = provider.js_createNewPacket();
+		packet.js_writeByte(7);
+
+		assertNull(provider.js_getReceivedPacket());
+		provider.js_testPacket(packet);
+
+		// no callback is defined before start
+		verify(access, times(0)).executeMethod(any(), any(), any(), eq(true));
+		assertEquals(7, provider.js_getReceivedPacket().js_readByte());
+		assertNull(provider.js_getReceivedPacket());
+	}
+
+	@Test
+	public void startClearsPacketsQueuedBeforeStart() throws Exception
+	{
+		provider.js_testPacket(provider.js_createNewPacket());
+
+		provider.js_startSocket(0, UDPSocketTest.callback("onPacket"));
+
+		assertNull(provider.js_getReceivedPacket());
 	}
 
 	@Test

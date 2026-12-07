@@ -50,8 +50,9 @@ public class UDPSocket implements IScriptable, IJavaScriptType
 	private FunctionDefinition functionDef;
 	private DatagramHandler listner;
 
-	private volatile List<JSPacket> buffer;
-	private volatile boolean hasSeenEmpty;
+	// initialised at construction so getReceivedPacket/testPacket work before start(); start() re-creates it
+	private volatile List<JSPacket> buffer = new LinkedList<JSPacket>();
+	private volatile boolean hasSeenEmpty = true;
 
 	/**
 	 * @param socket
@@ -107,7 +108,7 @@ public class UDPSocket implements IScriptable, IJavaScriptType
 	@JSFunction
 	public boolean sendPacket(String destIpOrHostname, JSPacket packet)
 	{
-		return sendPacket(destIpOrHostname, packet, socket.getPort());
+		return sendPacket(destIpOrHostname, packet, socket.getLocalPort());
 	}
 
 	/**
