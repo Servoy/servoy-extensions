@@ -16,13 +16,21 @@
  */
 package com.servoy.extensions.plugins.xmlreader;
 
+import java.io.StringReader;
+
 import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.xml.sax.EntityResolver;
+import org.xml.sax.InputSource;
+
 /**
- * Creates {@link DocumentBuilderFactory} instances that are hardened against XXE, SSRF and entity expansion attacks.
- * DOCTYPE declarations are rejected outright.
+ * Creates {@link DocumentBuilderFactory} / {@link DocumentBuilder} instances that are hardened against XXE, SSRF and entity expansion attacks.
+ * A DOCTYPE declaration is accepted (XHTML, plist, SVG and old exports often start with one, rejecting it would break existing solutions)
+ * but it is inert: the external DTD is never loaded, external general and parameter entities are never resolved, and entity expansion
+ * is bounded by the secure processing limits.
  * <p>
  * NOTE: this class exists twice, once in <code>com.servoy.extensions.plugins.xmlreader</code> and once in
  * <code>com.servoy.extensions.plugins.pdf_forms.servlets</code>, because the XmlReader and pdf_forms plugins are
@@ -35,6 +43,9 @@ import javax.xml.parsers.ParserConfigurationException;
 @SuppressWarnings("nls")
 final class SecureXml
 {
+	/** Resolves every external reference that still gets asked for to empty content. */
+	static final EntityResolver EMPTY_RESOLVER = (publicId, systemId) -> new InputSource(new StringReader(""));
+
 	private SecureXml()
 	{
 	}
@@ -42,14 +53,13 @@ final class SecureXml
 	static DocumentBuilderFactory newSecureDocumentBuilderFactory() throws ParserConfigurationException
 	{
 		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-		// primary protection: no DOCTYPE at all
-		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		// a DOCTYPE is allowed (not rejected), it is made inert by the features below
 		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
 		factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
 		factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+		// never fetch the external DTD subset (e.g. the XHTML DTD url), no network or file access caused by a DOCTYPE
 		factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
 		factory.setXIncludeAware(false);
-		factory.setExpandEntityReferences(false);
 		// extra JAXP properties, not supported by every implementation
 		try
 		{
@@ -61,5 +71,16 @@ final class SecureXml
 			// not supported by this implementation, the features above are what counts
 		}
 		return factory;
+	}
+
+	/**
+	 * A secure builder; a factory can't carry an entity resolver, so it is set here: whatever external reference
+	 * still gets asked for resolves to empty content.
+	 */
+	static DocumentBuilder newSecureDocumentBuilder() throws ParserConfigurationException
+	{
+		DocumentBuilder builder = newSecureDocumentBuilderFactory().newDocumentBuilder();
+		builder.setEntityResolver(EMPTY_RESOLVER);
+		return builder;
 	}
 }

@@ -532,14 +532,23 @@ public class PDFServletTest
 
 		post("/pdf_forms/pdf_process_data", xml.getBytes(StandardCharsets.UTF_8));
 
-		// the document is rejected: nothing is stored, nothing from the file is stored or echoed
+		// the DOCTYPE is inert: whatever happens to the document, nothing from the file is stored or echoed
 		assertTrue(statements.stream().noneMatch(s -> String.join(" ", s).contains(secret)), statements.toString());
-		assertTrue(statements.stream().noneMatch(s -> s[2].startsWith("insert into pdf_form_values") || s[2].startsWith("update pdf_form_values")),
-			statements.toString());
-		verify(dataServer, never()).performUpdates(anyString(), any());
 		assertFalse(writer.toString().contains(secret), writer.toString());
-		assertFalse(writer.toString().contains("successfully"), writer.toString());
 		assertFalse(new String(body.toByteArray(), StandardCharsets.UTF_8).contains(secret));
+	}
+
+	@Test
+	public void aPlainDoctypeInAnXfaSubmissionIsStillReadAsXml() throws Exception
+	{
+		openAction(null);
+		when(request.getParameter("action_id")).thenReturn("7");
+		String xml = "<?xml version='1.0'?><!DOCTYPE xdp><xdp><form><name>Xml name</name><city>Zwolle</city></form></xdp>";
+
+		post("/pdf_forms/pdf_process_data", xml.getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(statements.stream().anyMatch(s -> s[3].equals("[Xml name, 11]")), statements.toString());
+		assertTrue(statements.stream().anyMatch(s -> s[3].contains("Zwolle")), statements.toString());
 	}
 
 	@Test

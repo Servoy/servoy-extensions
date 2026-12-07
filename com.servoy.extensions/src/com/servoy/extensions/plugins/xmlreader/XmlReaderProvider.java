@@ -97,7 +97,7 @@ public class XmlReaderProvider implements IScriptable, IReturnedTypesProvider
 		}
 		try
 		{
-			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
+			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilder();
 			Document doc = docBuilder.parse(new InputSource(new StringReader(argument.trim())));
 			return readDoc(doc);
 		}
@@ -135,7 +135,7 @@ public class XmlReaderProvider implements IScriptable, IReturnedTypesProvider
 
 		try
 		{
-			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
+			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilder();
 			Document doc = docBuilder.parse(file);
 			return readDoc(doc);
 		}

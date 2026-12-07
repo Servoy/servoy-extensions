@@ -485,7 +485,7 @@ public class PDFServlet extends HttpServlet
 							Map<String, String> values = new HashMap<String, String>();
 							if (FdfInput == null)
 							{
-								DocumentBuilder db = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
+								DocumentBuilder db = SecureXml.newSecureDocumentBuilder();
 								Document dom = db.parse(new ByteArrayInputStream(baos.toByteArray()));
 								NodeList nodeList = dom.getChildNodes();
 								for (int i = 0; i < nodeList.getLength(); i++)

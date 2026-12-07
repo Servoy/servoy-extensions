@@ -18,6 +18,7 @@ package com.servoy.extensions.plugins.xmlreader;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.File;
@@ -158,15 +159,34 @@ public class XmlReaderProviderTest
 		return "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"" + secretFileUrl() + "\">]><r>&x;</r>";
 	}
 
-	private static void assertRejected(XmlNode[] nodes)
+	/** All names, text values and attribute values of the returned tree, to prove that a secret is nowhere in it. */
+	private static String dump(XmlNode[] nodes)
 	{
-		assertNull(nodes);
+		StringBuilder sb = new StringBuilder();
+		if (nodes != null) for (XmlNode node : nodes)
+			dump(node, sb);
+		return sb.toString();
+	}
+
+	private static void dump(XmlNode node, StringBuilder sb)
+	{
+		sb.append('[').append(node.js_getName()).append('|').append(node.js_getTextValue()).append(']');
+		for (String name : node.js_getAttributeNames())
+			sb.append('{').append(name).append('=').append(node.js_getAttributeValue(name)).append('}');
+		for (XmlNode child : node.js_getChildNodes())
+			dump(child, sb);
+	}
+
+	private static void assertNoSecret(XmlNode[] nodes)
+	{
+		assertFalse(dump(nodes).contains(SECRET), dump(nodes));
 	}
 
 	@Test
 	public void externalEntityInStringIsNotResolved() throws Exception
 	{
-		assertRejected(provider.js_readXmlDocumentFromString(externalEntityDocument()));
+		// parsing may succeed (the reference is skipped) or fail, the file content must never be in the result
+		assertNoSecret(provider.js_readXmlDocumentFromString(externalEntityDocument()));
 	}
 
 	// AC7: when the secure factory can't be configured the caller fails closed (null), there is no unhardened fallback
@@ -194,10 +214,10 @@ public class XmlReaderProviderTest
 	{
 		File file = writeXml(externalEntityDocument());
 
-		assertNull(provider.js_readXmlDocumentFromFile(file));
-		assertNull(provider.js_readXmlDocumentFromFile(file.getAbsolutePath()));
-		assertNull(provider.js_readXmlDocumentFromFile(new JSFile(file, null)));
-		assertNull(provider.js_readXmlDocument(file));
+		assertNoSecret(provider.js_readXmlDocumentFromFile(file));
+		assertNoSecret(provider.js_readXmlDocumentFromFile(file.getAbsolutePath()));
+		assertNoSecret(provider.js_readXmlDocumentFromFile(new JSFile(file, null)));
+		assertNoSecret(provider.js_readXmlDocument(file));
 	}
 
 	@Test
@@ -208,9 +228,33 @@ public class XmlReaderProviderTest
 		String external = "<!DOCTYPE r SYSTEM \"" + dtd.toUri() + "\"><r>&x;</r>";
 		String parameter = "<!DOCTYPE r [<!ENTITY % p SYSTEM \"" + dtd.toUri() + "\"> %p;]><r>&x;</r>";
 
-		assertNull(provider.js_readXmlDocumentFromString(external));
-		assertNull(provider.js_readXmlDocumentFromString(parameter));
-		assertNull(provider.js_readXmlDocumentFromFile(writeXml(external)));
+		// the external DTD is not loaded, so entity x stays undefined (skipped by the parser) and the secret is never returned
+		assertNoSecret(provider.js_readXmlDocumentFromString(external));
+		assertNoSecret(provider.js_readXmlDocumentFromString(parameter));
+		assertNoSecret(provider.js_readXmlDocumentFromFile(writeXml(external)));
+		// the document itself is still read
+		assertEquals("r", root(provider.js_readXmlDocumentFromString(external)).js_getName());
+	}
+
+	/** The DOCTYPE shows up as a first node of type UNKNOWN (as before the hardening), the root element is the first other node. */
+	private static XmlNode root(XmlNode[] nodes)
+	{
+		for (XmlNode node : nodes)
+			if (!"UNKNOWN".equals(node.js_getType())) return node;
+		throw new AssertionError("no root element in " + dump(nodes));
+	}
+
+	@Test
+	public void externalDtdWithoutReferencesStillParses() throws Exception
+	{
+		Path dtd = tempDir.resolve("plain.dtd");
+		Files.writeString(dtd, "<!ENTITY y \"" + SECRET + "\">", StandardCharsets.UTF_8);
+
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString("<!DOCTYPE r SYSTEM \"" + dtd.toUri() + "\"><r><a>x</a></r>");
+
+		assertEquals("r", root(nodes).js_getName());
+		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
+		assertNoSecret(nodes);
 	}
 
 	@Test
@@ -218,16 +262,70 @@ public class XmlReaderProviderTest
 	{
 		String bomb = "<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol \"lol\">" + "<!ENTITY lol1 \"&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;\">" +
 			"<!ENTITY lol2 \"&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;\">" +
-			"<!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">]><lolz>&lol3;</lolz>";
+			"<!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">" +
+			"<!ENTITY lol4 \"&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;\">" +
+			"<!ENTITY lol5 \"&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;\">]><lolz>&lol5;</lolz>";
 
+		// 100000 expansions is over the JDK entity expansion limit (jdk.xml.entityExpansionLimit, 2500 by default): parse error => null
 		assertNull(provider.js_readXmlDocumentFromString(bomb));
 	}
 
 	@Test
-	public void anInternalDoctypeIsRejected()
+	public void aPlainDoctypeIsParsed()
 	{
-		assertNull(provider.js_readXmlDocumentFromString("<!DOCTYPE r><r/>"));
-		assertNull(provider.js_readXmlDocumentFromString("<!DOCTYPE r [<!ENTITY a \"b\">]><r>&a;</r>"));
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString("<!DOCTYPE r><r><a>x</a></r>");
+
+		assertEquals("r", root(nodes).js_getName());
+		assertEquals("a", root(nodes).js_getChildNodes()[0].js_getName());
+		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
+	}
+
+	@Test
+	public void anInternalSubsetDoctypeIsParsed()
+	{
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString("<!DOCTYPE r [<!ELEMENT r ANY>]><r>x</r>");
+
+		assertEquals("r", root(nodes).js_getName());
+		assertEquals("x", root(nodes).js_getTextValue());
+	}
+
+	@Test
+	public void anInternalEntityIsStillExpanded()
+	{
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString("<!DOCTYPE r [<!ENTITY a \"b\">]><r>&a;</r>");
+
+		assertEquals("b", root(nodes).js_getTextValue());
+	}
+
+	// the DTD url must not be fetched: parsing must succeed without network (a fetch of this unreachable host would fail or hang)
+	@Test
+	public void anXhtmlDoctypeIsParsedWithoutLoadingTheDtd()
+	{
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString(
+			"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://127.0.0.1:1/xhtml1-strict.dtd\"><html><body>x</body></html>");
+
+		assertEquals("html", root(nodes).js_getName());
+		assertEquals("body", root(nodes).js_getChildNodes()[0].js_getName());
+		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
+	}
+
+	@Test
+	public void anXhtmlDoctypeWithTheRealW3cUrlIsParsed()
+	{
+		XmlNode[] nodes = provider.js_readXmlDocumentFromString(
+			"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><body>x</body></html>");
+
+		assertEquals("html", root(nodes).js_getName());
+		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
+	}
+
+	@Test
+	public void aDoctypeInAFileIsParsed() throws Exception
+	{
+		XmlNode[] nodes = provider.js_readXmlDocumentFromFile(writeXml("<?xml version=\"1.0\"?><!DOCTYPE r><r><a>x</a></r>"));
+
+		assertEquals("r", root(nodes).js_getName());
+		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
 	}
 
 	// --- encoding comes from the xml declaration or a BOM, not from a DOCTYPE ---
