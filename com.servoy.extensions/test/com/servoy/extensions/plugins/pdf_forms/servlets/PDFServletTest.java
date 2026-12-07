@@ -36,6 +36,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -48,6 +50,7 @@ import java.util.Properties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 import com.adobe.fdf.FDFDoc;
@@ -512,6 +515,31 @@ public class PDFServletTest
 
 		assertTrue(statements.stream().anyMatch(s -> s[3].equals("[Xml name, 11]")), statements.toString());
 		assertTrue(statements.stream().anyMatch(s -> s[3].contains("Zwolle")), statements.toString());
+	}
+
+	@TempDir
+	Path tempDir;
+
+	@Test
+	public void anExternalEntityInAnXmlSubmissionIsNotResolvedOrStored() throws Exception
+	{
+		openAction(null);
+		when(request.getParameter("action_id")).thenReturn("7");
+		String secret = "TOP-SECRET-XXE-4711";
+		Path file = tempDir.resolve("secret.txt");
+		Files.writeString(file, secret, StandardCharsets.UTF_8);
+		String xml = "<?xml version='1.0'?><!DOCTYPE xdp [<!ENTITY x SYSTEM \"" + file.toUri() + "\">]><xdp><form><name>&x;</name></form></xdp>";
+
+		post("/pdf_forms/pdf_process_data", xml.getBytes(StandardCharsets.UTF_8));
+
+		// the document is rejected: nothing is stored, nothing from the file is stored or echoed
+		assertTrue(statements.stream().noneMatch(s -> String.join(" ", s).contains(secret)), statements.toString());
+		assertTrue(statements.stream().noneMatch(s -> s[2].startsWith("insert into pdf_form_values") || s[2].startsWith("update pdf_form_values")),
+			statements.toString());
+		verify(dataServer, never()).performUpdates(anyString(), any());
+		assertFalse(writer.toString().contains(secret), writer.toString());
+		assertFalse(writer.toString().contains("successfully"), writer.toString());
+		assertFalse(new String(body.toByteArray(), StandardCharsets.UTF_8).contains(secret));
 	}
 
 	@Test

@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -96,10 +95,9 @@ public class XmlReaderProvider implements IScriptable, IReturnedTypesProvider
 		{
 			return null;
 		}
-		DocumentBuilderFactory docBuilderFactory = DocumentBuilderFactory.newInstance();
 		try
 		{
-			DocumentBuilder docBuilder = docBuilderFactory.newDocumentBuilder();
+			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
 			Document doc = docBuilder.parse(new InputSource(new StringReader(argument.trim())));
 			return readDoc(doc);
 		}
@@ -135,10 +133,9 @@ public class XmlReaderProvider implements IScriptable, IReturnedTypesProvider
 			return null;
 		}
 
-		DocumentBuilderFactory docBuilderFactory = DocumentBuilderFactory.newInstance();
 		try
 		{
-			DocumentBuilder docBuilder = docBuilderFactory.newDocumentBuilder();
+			DocumentBuilder docBuilder = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
 			Document doc = docBuilder.parse(file);
 			return readDoc(doc);
 		}

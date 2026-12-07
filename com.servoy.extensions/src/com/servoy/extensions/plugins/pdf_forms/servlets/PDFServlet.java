@@ -35,7 +35,6 @@ import java.util.Map;
 import java.util.Random;
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.commons.text.StringEscapeUtils;
 import org.w3c.dom.Document;
@@ -486,8 +485,7 @@ public class PDFServlet extends HttpServlet
 							Map<String, String> values = new HashMap<String, String>();
 							if (FdfInput == null)
 							{
-								DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-								DocumentBuilder db = dbf.newDocumentBuilder();
+								DocumentBuilder db = SecureXml.newSecureDocumentBuilderFactory().newDocumentBuilder();
 								Document dom = db.parse(new ByteArrayInputStream(baos.toByteArray()));
 								NodeList nodeList = dom.getChildNodes();
 								for (int i = 0; i < nodeList.getLength(); i++)

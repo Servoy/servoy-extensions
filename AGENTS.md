@@ -329,6 +329,21 @@ Notes:
   property; `initializeSurvivesAFailingRemoteServiceRegistration` asserts no system property and that
   `getSecret` still serves a connected NG client. The `getSecret` tests are unchanged.
 
+### SVY-21859 — XXE hardening of XML parsing (XmlReader + pdf_forms)
+
+Covers `SecureXml.newSecureDocumentBuilderFactory()` (identical package-private copy in `plugins.xmlreader` and `plugins.pdf_forms.servlets`, because the plugin jars are separate) and its use in `XmlReaderProvider` and `PDFServlet.doPost`: any DOCTYPE is rejected (parse error, `null` / logged), no external entities, no external DTD, no XInclude, no entity expansion.
+
+| Test class | Package | Type | Covers |
+|-----------|---------|------|--------|
+| `XmlReaderProviderTest` (extended) | `com.servoy.extensions.plugins.xmlreader` | Plain JUnit 6, `@TempDir` | External entity (string, File, path, JSFile, deprecated `readXmlDocument`) returns `null`, external DTD + parameter entity (local file URL only), billion-laughs bomb, internal DOCTYPE rejected, encoding regression (ISO-8859-1 declaration, UTF-8 BOM, UTF-16, string with XML declaration) |
+| `SecureXmlParityTest` | `com.servoy.extensions.plugins.xmlreader` | One `@ParameterizedTest` set over both copies, loaded reflectively | DOCTYPE gives `SAXParseException`, plain document parses, expand-entity-references and XInclude off, all feature flags read back, XInclude not processed, external entity not resolved; fail closed (AC7): a test-local `FailingFactory` (installed via the `javax.xml.parsers.DocumentBuilderFactory` system property, guarded by `@ResourceLock`) refuses each of the five `setFeature` calls in turn and `newSecureDocumentBuilderFactory()` must throw `ParserConfigurationException` on both copies; one test asserts both copies expose identical settings |
+| `PDFServletTest` (extended) | `com.servoy.extensions.plugins.pdf_forms.servlets` | Plain JUnit 6 + Mockito (as the existing tests) | A non-FDF body with an external entity pointing to a temp file: nothing stored, `performUpdates` never called, secret not in the statements, response or body; `anXfaSubmissionIsReadAsXml` stays green |
+
+Notes:
+- Behaviour change that is asserted on purpose: documents with any DOCTYPE (even a harmless internal one) are no longer parsed.
+- No network: only `file:` URLs of `@TempDir` files are used. No sleeps; the bomb is small and is rejected at the DOCTYPE.
+- If a new XML parse site is added in this repo, use the `SecureXml` helper of that plugin and keep both copies identical (the parity test fails when they drift).
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 
