@@ -336,6 +336,20 @@ Notes:
 - The precedence in `isFragmentResponse()` is intentionally unchanged: a `token`/`id_token` response type uses the landing servlet url, also with
   `responseMode("query")`. Letting an explicit mode win was rejected as a breaking change.
 
+### SVY-21872 — oauth plugin: refresh token, id token, response and revoke
+
+Covers the five fixes in `com.servoy.extensions.plugins.oauth`: `refreshToken()` sends the refresh token it checked (access token first, remembered one as fallback), `getIdToken()` returns and caches the `id_token` of an `OpenIdOAuth2AccessToken`, `ResponseFactory.create` answers a successful response without `Content-Type` with an `OAuthResponseBinary`, a scribejava error response in every `setAccessToken` overload and in `setAccessTokenClientCredentialsGrant` becomes a plain `Exception` `Could not set the access token: <error> - <description>`, and `revokeToken` clears the revoked token from the service.
+
+| Test class | Type | Covers |
+|-----------|------|--------|
+| `OAuthServiceTest` (extended) | Plain JUnit 6 + `FakeHttpClient` | `refreshUsesTheRefreshTokenOfAnEarlierRefresh` (flipped, repeated `refreshToken()` keeps sending `rt-kept`), `refreshMessagesAreUnchanged`, `idTokenOfAnOpenIdTokenResponseIsReturned` (flipped, cached), `anExplicitIdTokenWinsOverTheOneOfTheResponse`, `aPlainAccessTokenHasNoIdToken`, `anOAuthErrorResponseIsReportedWithCodeAndDescription` (three overloads + client credentials, exact message, no authorization code, `getAccessToken()` null), `anOAuthErrorResponseWithoutDescriptionOnlyHasTheCode`, IO error message unchanged (also client credentials), `revokeTokenCallsTheRevokeEndpoint` (flipped: access token null), refresh token revoke clears it and keeps the access token, remembered refresh token revoke, access token revoke (`getAccessExpiresIn` throws), unknown token and failing revoke call change no state |
+| `OAuthResponsesTest` (extended) | Plain JUnit 6 | `aSuccessfulResponseWithoutContentTypeIsBinary` (flipped from the NullPointerException test) |
+
+Notes:
+- Behaviour changes (release notes): `getAccessToken()` is null after revoking the access token; the `setAccessToken` provider error message now carries the OAuth error code and description; `getIdToken()` returns a value for OpenID providers.
+- The id token is cached in `idToken`: a replaced access token keeps serving the first one (accepted in the spec, not asserted).
+- No network, no sleeps, no Mockito.
+
 ### SVY-21867 — JWT shared secret no longer copied to JVM system properties
 
 Covers `JWTServer.initialize()` (plugin `com.servoy.extensions.plugins.jwt`): the `jwt.*` server settings, incl.

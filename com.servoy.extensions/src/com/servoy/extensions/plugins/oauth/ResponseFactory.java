@@ -30,11 +30,11 @@ public class ResponseFactory
 		if (response.isSuccessful())
 		{
 			String content_type = response.getHeader("Content-Type");
-			if (content_type.contains("json"))
+			if (content_type != null && content_type.contains("json"))
 			{
 				return new OAuthResponseJSON(response);
 			}
-			else if (content_type.contains("text") || content_type.contains("xml"))//TODO xml response?
+			else if (content_type != null && (content_type.contains("text") || content_type.contains("xml")))//TODO xml response?
 			{
 				return new OAuthResponseText(response);
 			}
