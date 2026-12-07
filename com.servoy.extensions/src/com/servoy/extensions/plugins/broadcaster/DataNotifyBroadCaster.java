@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.security.KeyManagementException;
@@ -30,10 +31,14 @@ import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.CertificateException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -124,6 +129,12 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	private String exchangeName;
 	private String routingKey;
 	private Map<String, Object> queueArgs;
+
+	/**
+	 * The extra exact class names (setting amqpbroadcaster.deserializationfilter.extraallowed) that are accepted in
+	 * incoming messages in addition to the built-in allow list of {@link BroadcastObjectInputFilter}.
+	 */
+	private volatile Set<String> extraAllowedClasses = Collections.emptySet();
 
 	@Override
 	public void load() throws PluginException
@@ -261,6 +272,20 @@ public class DataNotifyBroadCaster implements IServerPlugin
 			this.exchangeName = app.getSettings().getProperty("amqpbroadcaster.exchange", EXCHANGE_NAME);
 			this.routingKey = app.getSettings().getProperty("amqpbroadcaster.routingkey", ROUTING_KEY);
 
+			// must be set before the consumer is registered, incoming messages are filtered with it
+			List<String> ignoredExtraAllowed = new ArrayList<>();
+			this.extraAllowedClasses = BroadcastObjectInputFilter.parseExtraAllowed(
+				app.getSettings().getProperty("amqpbroadcaster.deserializationfilter.extraallowed"), ignoredExtraAllowed);
+			for (String ignored : ignoredExtraAllowed)
+			{
+				Debug.error("Ignoring entry '" + ignored +
+					"' of amqpbroadcaster.deserializationfilter.extraallowed, wildcards are not supported, only exact class names");
+			}
+			if (!extraAllowedClasses.isEmpty())
+			{
+				Debug.log("Databroadcast deserialization filter, extra allowed classes: " + extraAllowedClasses);
+			}
+
 			String queuetype = app.getSettings().getProperty("amqpbroadcaster.queuetype", null);
 			String singleActiveConsumer = app.getSettings().getProperty("amqpbroadcaster.singleactiveconsumer", null);
 			if (queuetype != null || singleActiveConsumer != null)
@@ -362,8 +387,11 @@ public class DataNotifyBroadCaster implements IServerPlugin
 			{
 				// the stream is opened inside the try: a body that is no serialized java object is logged and skipped,
 				// it must not throw out of the consumer (the RabbitMQ client would close the channel)
+				BroadcastObjectInputFilter filter = new BroadcastObjectInputFilter(body.length, extraAllowedClasses);
 				try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(body)))
 				{
+					// only allow the classes a legitimate databroadcast can contain, must be set before readObject
+					ois.setObjectInputFilter(filter);
 					Object readObject = ois.readObject();
 					if (readObject instanceof NotifyData)
 					{
@@ -398,6 +426,20 @@ public class DataNotifyBroadCaster implements IServerPlugin
 					else
 					{
 						Debug.error("an object get from the queue that was not an NotifyData: " + readObject);
+					}
+				}
+				catch (InvalidClassException e)
+				{
+					String rejected = filter.getRejectedClassName();
+					if (rejected != null)
+					{
+						// dropped, never rethrown (that would close the channel); the payload itself is never logged
+						Debug.error("AMQP databroadcast message dropped by the deserialization filter, rejected class: " + rejected + ", body length: " +
+							body.length + " bytes", e);
+					}
+					else
+					{
+						Debug.error(e);
 					}
 				}
 				catch (Exception e)
@@ -631,6 +673,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 			"Set the thread pool size for the shutdown executor used to process connection/channel shutdown signals (default 2)");
 		req.put("amqpbroadcaster.maxmessagesize",
 			"Maximum serialized databroadcast payload size in bytes before falling back to a datasource flush instead of the raw row data (default: derived from the broker frame max with a safety margin, or 16MB minus margin when unlimited)");
+		req.put("amqpbroadcaster.deserializationfilter.extraallowed",
+			"Comma separated list of exact (binary) class names, no wildcards, that are accepted in incoming databroadcast messages in addition to the built-in list of allowed classes. This extends the list of classes accepted from the broker; default is empty. Only set this when the log shows 'rejected class' for a legitimate class");
 		return req;
 	}
 }

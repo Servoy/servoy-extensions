@@ -294,6 +294,26 @@ work before `start()` / `js_startSocket()`.
 |-----------|---------|------|--------|
 | `JSPacketTest`, `UDPSocketTest`, `UDPProviderTest` | `com.servoy.extensions.plugins.udp` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), no network: `FakeDatagramSocket` records sends (its `localPort` is settable), the provider tests bind loopback sockets only | CI: surefire `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`, one `className` per run) |
 
+### SVY-21887 — AMQP databroadcaster: exact-name deserialization allow list
+
+Covers `BroadcastObjectInputFilter` (plugin `com.servoy.extensions.plugins.broadcaster`), the `ObjectInputFilter` that
+`DataNotifyBroadCaster.declareAndConsume` installs on every delivery: exact binary class names only (no wildcards), arrays judged
+by their innermost component, limits derived from the body length, reject logged and dropped (never thrown out of the consumer),
+and the escape hatch setting `amqpbroadcaster.deserializationfilter.extraallowed`.
+
+| Test class | Type | Covers |
+|-----------|------|--------|
+| `BroadcastObjectInputFilterRoundTripTest` | Plain JUnit 6, real core objects, real `ObjectOutputStream` like the producer | Spec 3.7 A, the primary proof that no legitimate class is missed: UPDATE `String[]` changed columns, every cell value family, all `ValueFactory` markers, `BufferedDataSet` (10 000 rows, `hadMore`, `ColumnType[]` via `ReplacedObject`), `DataSetWithIndex`, `BroadcastFilter[]` with `IN`, flush, `BroadcastMessage`, all-null, bare multi-dimensional arrays |
+| `BroadcastObjectInputFilterRejectionTest` | Plain JUnit 6 + hand-written `StubFilterInfo` | Spec 3.7 B: `HashMap`, gadget (never instantiated, readObject counter), arrays of rejected classes, other JDK classes, the other Serializable `dataprocessing` classes and look-alike names, exact list equals the spec table, one-character variants, depth bomb (50 / 40), patched oversized array length, references/stream byte limits, null class, never UNDECIDED, fail closed, garbage bytes |
+| `BroadcastObjectInputFilterSettingTest` | Plain JUnit 6 | Spec 3.7 C: `parseExtraAllowed` exact names, trim/empty entries, `*` entries ignored and reported, `Outer` vs `Outer$Inner`, arrays of extras, extras cannot remove built-ins |
+| `BroadcastObjectInputFilterDriftTest` | Plain JUnit 6, reflective | Spec 3.7 D: scans every class of `com.servoy.j2db.dataprocessing` (directory or jar, nested included) plus the field type graph (arrays, generics, super classes); each Serializable class must be allowed or in the documented `NOT_SENT` map (`JDK_DECLARED_ONLY` for wide JDK types). Meta tests prove the check fails for a missing allow list entry, missing `NOT_SENT` entry, field/array/generic/super class reach. Reverse checks (no stale/contradictory exclusions, names resolve) and a recording filter that asserts the wire classes of all round-trip graphs are a subset of the allow list |
+| `BroadcastObjectInputFilterConsumerTest` | Plain JUnit 6 with `FakeConnection`/`FakeChannel`/`FakeServerAccess` | Spec 3.7 E: through the real `initialize()` and `rebuildChannel()`: a rejected payload is dropped, the handler does not throw, the channel stays open, the next valid message is delivered; the setting reaches the consumer filter; wildcard setting does not allow and does not stop startup; documented in `getRequiredPropertyNames()` |
+
+Notes:
+- Shared helpers are in `BroadcastFilterTestSupport` (`serialize`/`deserialize`, `StubFilterInfo`, `RecordingFilter`, test-local `Gadget`/`ExtraType`/`Outer`). No Mockito, no sleeps.
+- A new Serializable class in `com.servoy.j2db.dataprocessing` makes `BroadcastObjectInputFilterDriftTest` fail with the class list: add the exact name to the allow list (and a round-trip test) or to `NOT_SENT` with a reason.
+- `BufferedDataSet(String[], List)` keeps the given list, so a producer that passes `List.of`/`Arrays.asList` is dropped by the receiver (only `SafeArrayList`/`ArrayList` are allowed); `DataNotifyBroadCasterInitializeTest` was adjusted to use an `ArrayList` for that reason.
+
 > The spec-driven-development pipeline this repo uses records its per-repo context in
 > `.opencode/sdd/project-context-java.md` (Java variant). Keep it in sync with this file.
 

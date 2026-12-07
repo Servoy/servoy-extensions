@@ -355,7 +355,11 @@ public class DataNotifyBroadCasterInitializeTest
 	public void changesFromOtherServersAreApplied() throws Exception
 	{
 		initialize();
-		IDataSet pks = new BufferedDataSet(new String[] { "id" }, List.<Object[]> of(new Object[] { Integer.valueOf(1) }));
+		// a real pk set: the producers (SQLEngine) hand an ArrayList / SafeArrayList to the BufferedDataSet. An immutable List.of(..) is
+		// not on the allow list of the deserialization filter (SVY-21887) and would be dropped, see BroadcastObjectInputFilterRejectionTest
+		List<Object[]> rows = new ArrayList<>();
+		rows.add(new Object[] { Integer.valueOf(1) });
+		IDataSet pks = new BufferedDataSet(new String[] { "id" }, rows);
 
 		deliver(new NotifyData("other-server", "db:/crm/orders", null));
 		deliver(new NotifyData("other-server", "crm", "orders", pks, 2, null, null));
