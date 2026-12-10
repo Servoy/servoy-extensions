@@ -542,7 +542,7 @@ public class HttpClient implements IScriptable, IJavaScriptType
 					Object object = responses.get(i);
 					if (object instanceof Future future)
 					{
-						FileOrTextHttpResponse baseRequest = (FileOrTextHttpResponse)future.get();
+						FileOrTextHttpResponse baseRequest = requests[i].awaitResult(future);
 						results.add(new Response(baseRequest, requests[i].getMethod()));
 					}
 					else if (object instanceof Exception e)
