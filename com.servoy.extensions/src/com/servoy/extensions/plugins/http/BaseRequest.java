@@ -293,6 +293,58 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		return null;
 	}
 
+	/**
+	 * Maximum time (seconds) the calling thread waits for a response when no (or an unlimited) response timeout is configured.
+	 * The HC5 timeouts are enforced by the IO reactor, so if the reactor/connection is gone nothing would ever complete the future.
+	 * A bounded wait on the calling thread is the only thing that is guaranteed to return.
+	 */
+	private static final long MAX_WAIT_SECONDS = Long.getLong("servoy.http.maxWaitSeconds", 600);
+
+	/**
+	 * Extra time (milliseconds) added on top of the configured response + connect timeout, so the reactor's own timeout fires first
+	 * (and gives the better error message) before this bounded wait gives up.
+	 */
+	static final long WAIT_MARGIN_MILLIS = 30000;
+
+	/**
+	 * Waits for the future with an upper bound; on timeout the future is cancelled and an ExecutionException is thrown
+	 * so callers handle it like any other request failure.
+	 */
+	FileOrTextHttpResponse awaitResult(Future<FileOrTextHttpResponse> future) throws InterruptedException, ExecutionException, CancellationException
+	{
+		return awaitResult(future, maxWaitMillis());
+	}
+
+	long maxWaitMillis()
+	{
+		long maxMillis = MAX_WAIT_SECONDS * 1000;
+		org.apache.hc.client5.http.config.RequestConfig config = method.getConfig();
+		if (config != null && config.getResponseTimeout() != null && config.getResponseTimeout().toMilliseconds() > 0)
+		{
+			long configured = config.getResponseTimeout().toMilliseconds();
+			if (config.getConnectTimeout() != null) configured += config.getConnectTimeout().toMilliseconds();
+			maxMillis = configured + WAIT_MARGIN_MILLIS;
+		}
+		return maxMillis;
+	}
+
+	FileOrTextHttpResponse awaitResult(Future<FileOrTextHttpResponse> future, long maxMillis)
+		throws InterruptedException, ExecutionException, CancellationException
+	{
+		try
+		{
+			return future.get(maxMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+		}
+		catch (java.util.concurrent.TimeoutException te)
+		{
+			future.cancel(true);
+			String msg = "No response received for " + method.getMethod() + " " + method.getRequestUri() + " within " + (maxMillis / 1000) +
+				" seconds, request cancelled";
+			Debug.error(msg);
+			throw new ExecutionException(msg, te);
+		}
+	}
+
 	private Response executeRequest(String userName, String password, String workstation, String domain, boolean windowsAuthentication,
 		FunctionDefinition successFunctionDef, FunctionDefinition errorFunctionDef, Object[] callbackArgs, boolean waitForResult) throws Exception
 	{
@@ -302,7 +354,7 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		{
 			try
 			{
-				FileOrTextHttpResponse response = future.get();
+				FileOrTextHttpResponse response = awaitResult(future);
 				return new Response(response, method);
 
 			}
@@ -521,7 +573,7 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 			try
 			{
 				Future<FileOrTextHttpResponse> future = executeRequest(username, password, workstation, domain, workstation != null, null, null, null);
-				FileOrTextHttpResponse response = future.get();
+				FileOrTextHttpResponse response = awaitResult(future);
 				deferred.resolve(new Response(response, method));
 			}
 			catch (ExecutionException ee)
