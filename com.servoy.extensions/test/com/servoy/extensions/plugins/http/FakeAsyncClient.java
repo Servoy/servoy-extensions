@@ -65,6 +65,7 @@ final class FakeAsyncClient extends CloseableHttpAsyncClient
 	}
 
 	private static final Object CANCEL = new Object();
+	private static final Object HANG = new Object();
 
 	final List<Exchange> exchanges = new ArrayList<>();
 	private final Deque<Object> responses = new ArrayDeque<>();
@@ -97,6 +98,18 @@ final class FakeAsyncClient extends CloseableHttpAsyncClient
 		return this;
 	}
 
+	/**
+	 * The request is sent but the future is never completed, failed or cancelled (the connection/IO reactor is gone).
+	 */
+	FakeAsyncClient hang()
+	{
+		responses.add(HANG);
+		return this;
+	}
+
+	/** The future of the most recent execute call, to check that a hung request got cancelled. */
+	Future<?> lastFuture;
+
 	Exchange last()
 	{
 		return exchanges.get(exchanges.size() - 1);
@@ -107,6 +120,7 @@ final class FakeAsyncClient extends CloseableHttpAsyncClient
 		HandlerFactory<AsyncPushConsumer> pushHandlerFactory, HttpContext context, FutureCallback<T> callback)
 	{
 		BasicFuture<T> future = new BasicFuture<>(callback);
+		lastFuture = future;
 		try
 		{
 			HttpRequest[] request = new HttpRequest[1];
@@ -120,7 +134,11 @@ final class FakeAsyncClient extends CloseableHttpAsyncClient
 
 			Object next = responses.poll();
 			if (next == null) throw new IllegalStateException("No response queued for " + request[0]);
-			if (next == CANCEL)
+			if (next == HANG)
+			{
+				// nothing completes this future
+			}
+			else if (next == CANCEL)
 			{
 				future.cancel();
 			}
