@@ -46,7 +46,8 @@ public class DataNotifyListener implements IDataNotifyListener
 	// the failed queue carries the typed NotifyData (not raw bytes) so every replay on drain goes
 	// through the same size guard: a previously-oversized entry becomes a datasource flush on drain
 	// instead of being replayed verbatim as oversized bytes that would kill the rebuilt channel again
-	private final List<NotifyData> failedList = new ArrayList<>();
+	// package-private (not private) so that the broadcaster tests, in this package, can read the size of the queue
+	final List<NotifyData> failedList = new ArrayList<>();
 	private final String exchangeName;
 	private final String routingKey;
 	private final DataNotifyBroadCaster plugin;

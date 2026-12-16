@@ -113,21 +113,24 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	/** Short backoff between channel-rebuild attempts (ms) so we never retry in a tight loop. */
 	private static final long REBUILD_BACKOFF_MS = 2000;
 
-	private Connection connection;
-	private ChannelHolder channelHolder;
-	private DataNotifyListener dataNotifyListener;
+	// The fields without "private" are package-private so that the broadcaster tests, in this package, can set up the state
+	// that initialize() builds from a live AMQP broker (connection, channel, executor, listener, names) and read the
+	// rebuild state, without reflection.
+	Connection connection;
+	ChannelHolder channelHolder;
+	DataNotifyListener dataNotifyListener;
 	private ExecutorService sharedExecutor;
-	private ExecutorService shutdownExecutor;
+	ExecutorService shutdownExecutor;
 
 	private IBroadcastMessageConsumer messageConsumer;
-	private IServerAccess application;
+	IServerAccess application;
 
-	private volatile boolean unloading = false;
-	private final AtomicBoolean rebuilding = new AtomicBoolean(false);
-	private volatile int rebuildAttempts = 0;
+	volatile boolean unloading = false;
+	final AtomicBoolean rebuilding = new AtomicBoolean(false);
+	volatile int rebuildAttempts = 0;
 
-	private String exchangeName;
-	private String routingKey;
+	String exchangeName;
+	String routingKey;
 	private Map<String, Object> queueArgs;
 
 	/**
@@ -457,7 +460,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	 * stays open. Application-initiated closes (our own unload()/channel.close()) and closes that happen
 	 * because the connection itself is going down are left to the connection-level recovery path.
 	 */
-	private void installShutdownListener(final Channel channel, final IDataNotifyService dataNotifyService)
+	// package-private (not private) so that the broadcaster tests, in this package, can call it directly
+	void installShutdownListener(final Channel channel, final IDataNotifyService dataNotifyService)
 	{
 		channel.addShutdownListener(cause -> {
 			boolean appInitiated = cause.isInitiatedByApplication();
@@ -514,7 +518,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	 * holder and drains the publisher's failedList through the guarded publish path. Bounded by
 	 * {@link #MAX_REBUILD_ATTEMPTS} with a short backoff so it never retries in a tight loop.
 	 */
-	private void rebuildChannel(IDataNotifyService dataNotifyService)
+	// package-private (not private) so that the broadcaster tests, in this package, can call it directly
+	void rebuildChannel(IDataNotifyService dataNotifyService)
 	{
 		while (rebuildAttempts < MAX_REBUILD_ATTEMPTS)
 		{

@@ -205,6 +205,7 @@ public class BroadcastObjectInputFilterRejectionTest
 	@ValueSource(strings = { "Blob", "ClientInfo", "ThinIDataSetCopy", "FindState", "JSDataSet", "IndexInfo", "IDataServer$InsertResult" })
 	public void otherSerializableDataprocessingClassesAreRejected(String simpleName) throws Exception
 	{
+		// loaded by name on purpose: the filter decides on class names, and some of these classes are not public or are nested
 		Class< ? > c = Class.forName("com.servoy.j2db.dataprocessing." + simpleName, false, getClass().getClassLoader());
 		assertTrue(java.io.Serializable.class.isAssignableFrom(c), simpleName + " is expected to be Serializable");
 		BroadcastObjectInputFilter filter = filter(1000);
@@ -263,6 +264,7 @@ public class BroadcastObjectInputFilterRejectionTest
 	{
 		for (String name : EXPECTED_BUILT_IN)
 		{
+			// loaded by name on purpose: the allow list holds class names, and this checks that each name is a real class
 			Class< ? > c = Class.forName(name, false, getClass().getClassLoader());
 			BroadcastObjectInputFilter filter = filter(1000);
 			assertEquals(Status.ALLOWED, filter.checkInput(StubFilterInfo.of(c)), name);

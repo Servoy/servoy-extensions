@@ -207,7 +207,8 @@ public class HttpClient implements IScriptable, IJavaScriptType
 		client.start();
 	}
 
-	private SSLContext createSSLContextWithCert(HttpClientConfig config) throws Exception
+	// package-private (not private) so that HttpClientTest, in this package, can call it directly
+	SSLContext createSSLContextWithCert(HttpClientConfig config) throws Exception
 	{
 		File pKeyFile = new File(config.certPath);
 		KeyStore keyStore = KeyStore.getInstance("PKCS12");
@@ -236,7 +237,8 @@ public class HttpClient implements IScriptable, IJavaScriptType
 		return sslContext;
 	}
 
-	private SSLContext createTrustAllSSLContext() throws Exception
+	// package-private (not private) so that HttpClientTest, in this package, can call it directly
+	SSLContext createTrustAllSSLContext() throws Exception
 	{
 		return SSLContexts.custom().loadTrustMaterial(new TrustStrategy()
 		{
@@ -248,7 +250,8 @@ public class HttpClient implements IScriptable, IJavaScriptType
 		}).build();
 	}
 
-	private SSLContext createAllowedCertSSLContext() throws Exception
+	// package-private (not private) so that HttpClientTest, in this package, can call it directly
+	SSLContext createAllowedCertSSLContext() throws Exception
 	{
 		AllowedCertTrustStrategy allowedCertTrustStrategy = new AllowedCertTrustStrategy();
 		return SSLContexts.custom().loadTrustMaterial(allowedCertTrustStrategy).build();

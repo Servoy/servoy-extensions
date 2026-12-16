@@ -80,6 +80,8 @@ public class OAuthProviderTest
 	@Test
 	public void everyProviderConstantCanBeCreated() throws Exception
 	{
+		// Reflection on purpose: what is checked IS the set of public constants of OAuthProviders, including the ones added
+		// later; a hand-written list of the providers would not cover a new one.
 		List<String> failing = new ArrayList<>();
 		for (Field field : OAuthProviders.class.getFields())
 		{

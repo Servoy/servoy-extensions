@@ -152,11 +152,9 @@ public class MailServerTest
 
 	// --- error messages ---
 
-	private static String fullMessage(Exception e) throws Exception
+	private static String fullMessage(Exception e)
 	{
-		Method m = MailServer.class.getDeclaredMethod("getFullMessage", Exception.class);
-		m.setAccessible(true);
-		return (String)m.invoke(null, e);
+		return MailServer.getFullMessage(e);
 	}
 
 	@Test

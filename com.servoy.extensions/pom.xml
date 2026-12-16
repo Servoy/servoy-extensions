@@ -296,9 +296,21 @@
                     <!-- Tests assert on the English messages; pin the JVM locale so a local build on a
                          non-English OS (e.g. nl) behaves the same as Jenkins. @{argLine} keeps the JaCoCo agent. -->
                     <argLine>@{argLine} -Duser.language=en -Duser.country=US</argLine>
+                    <!-- every class is handed to JUnit, which finds the tests by their @Test annotations: the name of a
+                         class selects nothing (surefire's default includes select by name, so a test class not named
+                         *Test would be skipped with a green build) -->
                     <includes>
-                        <include>**/*Test.java</include>
+                        <include>**/*.java</include>
                     </includes>
+                    <!-- the physical class name (package.Class$Nested) in the report, not the @DisplayName, so Jenkins groups
+                         the tests by package and class instead of putting the @Nested ones under (root); the @DisplayName
+                         stays on the test method names -->
+                    <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+                        <usePhrasedFileName>false</usePhrasedFileName>
+                        <usePhrasedTestSuiteClassName>false</usePhrasedTestSuiteClassName>
+                        <usePhrasedTestCaseClassName>false</usePhrasedTestCaseClassName>
+                        <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+                    </statelessTestsetReporter>
                 </configuration>
                 <!-- JUnit Platform (Jupiter / JUnit 6) provider -->
                 <dependencies>

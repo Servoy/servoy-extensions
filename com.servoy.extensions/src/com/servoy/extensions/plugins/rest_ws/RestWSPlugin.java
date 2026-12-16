@@ -82,7 +82,9 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	public final Logger log = LoggerFactory.getLogger(RestWSPlugin.class);
 
 	private JSONSerializerWrapper serializerWrapper;
-	private GenericKeyedObjectPool<String, IHeadlessClient> clientPool = null;
+	// package-private (not private) so that the tests of this package can set the pool that is normally built from the settings;
+	// the tests of the servlets package use RestWSPluginTestAccess (test folder, this package)
+	GenericKeyedObjectPool<String, IHeadlessClient> clientPool = null;
 	private Boolean shouldReloadSolutionAfterRequest;
 	private Boolean useJSUploadForBinaryData;
 	private IServerAccess application;

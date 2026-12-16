@@ -131,9 +131,7 @@ public class RestWSPluginTest
 		});
 		pool.setMaxTotalPerKey(1);
 		pool.setBlockWhenExhausted(false);
-		Field field = RestWSPlugin.class.getDeclaredField("clientPool");
-		field.setAccessible(true);
-		field.set(plugin, pool);
+		plugin.clientPool = pool;
 		return pool;
 	}
 

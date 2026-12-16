@@ -77,6 +77,7 @@ import org.mozilla.javascript.Function;
 
 import com.servoy.extensions.plugins.rest_ws.RestWSClientPlugin;
 import com.servoy.extensions.plugins.rest_ws.RestWSPlugin;
+import com.servoy.extensions.plugins.rest_ws.RestWSPluginTestAccess;
 import com.servoy.extensions.plugins.rest_ws.servlets.RestWSServlet.WebServiceException;
 import com.servoy.j2db.IApplication;
 import com.servoy.j2db.IFormManager;
@@ -297,9 +298,7 @@ public class RestWSServletAuthBeforeBodyTest
 		});
 		pool.setMaxTotalPerKey(1);
 		pool.setBlockWhenExhausted(false);
-		Field field = RestWSPlugin.class.getDeclaredField("clientPool");
-		field.setAccessible(true);
-		field.set(plugin, pool);
+		RestWSPluginTestAccess.setClientPool(plugin, pool);
 
 		request = mock(HttpServletRequest.class);
 		response = mock(HttpServletResponse.class);

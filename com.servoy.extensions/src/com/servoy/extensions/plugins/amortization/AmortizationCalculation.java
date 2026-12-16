@@ -867,7 +867,8 @@ public class AmortizationCalculation implements IScriptable, IConstantsObject
 	 *
 	 * @return true if the event was added, false if there was an error adding the event
 	 */
-	private boolean addEvent(String event, double amount, Date firstDate, Date lastDate, int period, int number, int startDay)
+	// package-private (not private) so that AmortizationCalculationTest, in this package, can call it with event types the public methods never pass
+	boolean addEvent(String event, double amount, Date firstDate, Date lastDate, int period, int number, int startDay)
 	{
 		// The event must be given.
 		if (event == null) return false;

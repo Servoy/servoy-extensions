@@ -75,6 +75,8 @@ public class BroadcastObjectInputFilterConsumerTest
 				return service;
 			}
 		};
+		// a local, not the field: the anonymous subclass inherits the package-private field "connection" of the plugin, which would hide this one
+		FakeConnection handedOut = connection;
 		plugin = new DataNotifyBroadCaster()
 		{
 			@Override
@@ -85,7 +87,7 @@ public class BroadcastObjectInputFilterConsumerTest
 					@Override
 					public Connection newConnection() throws IOException
 					{
-						return connection;
+						return handedOut;
 					}
 				};
 			}
@@ -221,9 +223,7 @@ public class BroadcastObjectInputFilterConsumerTest
 		start();
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
-		Method rebuild = DataNotifyBroadCaster.class.getDeclaredMethod("rebuildChannel", IDataNotifyService.class);
-		rebuild.setAccessible(true);
-		rebuild.invoke(plugin, service);
+		plugin.rebuildChannel(service);
 		assertEquals(1, rebuilt.consumers.size(), "the consumer must be re-registered on the rebuilt channel");
 
 		deliver(rebuilt, new HashMap<String, String>());

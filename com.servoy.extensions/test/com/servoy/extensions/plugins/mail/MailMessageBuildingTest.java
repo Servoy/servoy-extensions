@@ -77,19 +77,9 @@ public class MailMessageBuildingTest
 	private MimeMessage build(String to, String from, String subject, String text, String cc, String bcc, Attachment[] attachments, String... override)
 		throws Exception
 	{
-		Method m = MailServer.class.getDeclaredMethod("createMessage", String.class, String.class, String.class, String.class, String.class,
-			String.class, Attachment[].class, String[].class);
-		m.setAccessible(true);
-		try
-		{
-			MimeMessage message = (MimeMessage)m.invoke(server, to, from, subject, text, cc, bcc, attachments, override.length == 0 ? null : override);
-			message.saveChanges();
-			return message;
-		}
-		catch (InvocationTargetException e)
-		{
-			throw (Exception)e.getCause();
-		}
+		MimeMessage message = server.createMessage(to, from, subject, text, cc, bcc, attachments, override.length == 0 ? null : override);
+		message.saveChanges();
+		return message;
 	}
 
 	private static byte[] bytes(MimeMessage message) throws Exception

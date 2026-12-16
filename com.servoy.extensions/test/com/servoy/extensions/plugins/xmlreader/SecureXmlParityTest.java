@@ -47,7 +47,8 @@ import org.xml.sax.SAXParseException;
 
 /**
  * SecureXml exists as an identical copy in the xmlreader and the pdf_forms plugin (separate jars). The same cases run against
- * both copies (loaded by name, the classes are package-private) so that the copies can't drift apart.
+ * both copies (the classes are package-private: each package has a small SecureXmlTestAccess in the test folder) so that the
+ * copies can't drift apart.
  */
 public class SecureXmlParityTest
 {
@@ -173,15 +174,22 @@ public class SecureXmlParityTest
 	{
 		installFailingFactory(feature);
 
-		java.lang.reflect.InvocationTargetException e = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> factory(className));
-		assertTrue(e.getCause() instanceof ParserConfigurationException, "cause was " + e.getCause());
+		assertThrows(ParserConfigurationException.class, () -> factory(className));
 	}
 
-	private static DocumentBuilderFactory factory(String className) throws Exception
+	private static DocumentBuilderFactory factory(String copy) throws ParserConfigurationException
 	{
-		Method method = Class.forName(className).getDeclaredMethod("newSecureDocumentBuilderFactory");
-		method.setAccessible(true);
-		return (DocumentBuilderFactory)method.invoke(null);
+		return XMLREADER.equals(copy) ? SecureXmlTestAccess.factory() : com.servoy.extensions.plugins.pdf_forms.servlets.SecureXmlTestAccess.factory();
+	}
+
+	private static javax.xml.parsers.DocumentBuilder builder(String copy) throws ParserConfigurationException
+	{
+		return XMLREADER.equals(copy) ? SecureXmlTestAccess.builder() : com.servoy.extensions.plugins.pdf_forms.servlets.SecureXmlTestAccess.builder();
+	}
+
+	private static org.xml.sax.EntityResolver emptyResolver(String copy)
+	{
+		return XMLREADER.equals(copy) ? SecureXmlTestAccess.emptyResolver() : com.servoy.extensions.plugins.pdf_forms.servlets.SecureXmlTestAccess.emptyResolver();
 	}
 
 	private static Document parse(DocumentBuilderFactory factory, String xml) throws Exception
@@ -232,13 +240,9 @@ public class SecureXmlParityTest
 	@ValueSource(strings = { XMLREADER, PDF_FORMS })
 	public void theEntityResolverOfTheBuilderReturnsEmptyContent(String className) throws Exception
 	{
-		Method method = Class.forName(className).getDeclaredMethod("newSecureDocumentBuilder");
-		method.setAccessible(true);
-		assertNotNull(method.invoke(null));
+		assertNotNull(builder(className));
 		// DocumentBuilder has no getter for its resolver, the one it is given is this constant
-		java.lang.reflect.Field field = Class.forName(className).getDeclaredField("EMPTY_RESOLVER");
-		field.setAccessible(true);
-		org.xml.sax.EntityResolver resolver = (org.xml.sax.EntityResolver)field.get(null);
+		org.xml.sax.EntityResolver resolver = emptyResolver(className);
 		org.xml.sax.InputSource source = resolver.resolveEntity("-//X//EN", tempDir.resolve("any.dtd").toUri().toString());
 		assertEquals(-1, source.getCharacterStream().read());
 	}
@@ -328,9 +332,6 @@ public class SecureXmlParityTest
 	@Test
 	public void bothCopiesExposeTheSameSettings() throws Exception
 	{
-		assertNotNull(Class.forName(XMLREADER));
-		assertNotNull(Class.forName(PDF_FORMS));
-
 		assertEquals(settings(factory(XMLREADER)), settings(factory(PDF_FORMS)));
 	}
 

@@ -185,7 +185,7 @@ Unit tests live **in the `com.servoy.extensions` module itself**, in its `test/`
 (`<testSourceDirectory>test</testSourceDirectory>`), under
 `test/com/servoy/extensions/plugins/<pluginname>/`, in the **same package** as the code under
 test for package-private access. JUnit 6 / Jupiter; surefire runs the JUnit Platform provider
-(`surefire-junit-platform`), include pattern `**/*Test.java`, Jupiter version from the parent
+(`surefire-junit-platform`), include pattern `**/*.java` (JUnit finds the tests by their annotations), Jupiter version from the parent
 pom property `junit.jupiter.version`. They run in the module's `test` phase (before the jar is
 assembled/signed), so they always compile and run against the plain unsigned `target/classes`.
 
@@ -225,9 +225,21 @@ keep green.
 - **No `Thread.sleep` or wall-clock timing.** Drive async work through observable state, a
   same-thread executor, or an injectable clock/backoff. If production code hard-codes a delay that
   makes a test slow, add a small package-private seam (setter/constructor) instead of waiting.
-- **Package-private access instead of public API changes.** Tests live in the same package as the
-  code under test, so use package-private seams or reflection for private paths rather than
-  widening production visibility without need.
+- **Reaching a private path: reflection only as the last resort.** Tests live in the same package as
+  the code under test. Test through the public API first. Otherwise make the member package-private
+  (visibility only, no logic change, with a short comment on why it is not private) and call it from
+  the test. A package-private seam is better than widening production visibility to `public`. Reflection
+  stays only where what the test checks IS the set of members (every public constant of a class, every
+  class of a package), with a comment saying so (`OAuthProviderTest.everyProviderConstantCanBeCreated`,
+  `BroadcastObjectInputFilterDriftTest`, the `Class.forName` of the allow list names in
+  `BroadcastObjectInputFilterRejectionTest`). A dynamic proxy
+  (`java.lang.reflect.Proxy`) is reflection too: use a Mockito mock. A test of a class that lives in
+  another package of the module uses a small `XxxTestAccess` class in the test folder, in the package of
+  the class (`RestWSPluginTestAccess`, `SecureXmlTestAccess`), never reflection.
+- **How the build finds a test:** surefire hands every class to JUnit (`**/*.java` in the module pom),
+  which runs the methods that carry `@Test` / `@ParameterizedTest`; the class name selects nothing.
+  Do not add includes or excludes for a test. The reports carry the physical class name, so the
+  `@Nested` / `@DisplayName` tests are grouped by package on Jenkins and not put under `(root)`.
 - **If a class cannot be mocked** (final type or static call inside a shared Servoy core bundle),
   do not fall back to an integration test. Wrap it behind a small seam in this repo, or when the
   blocker is in core, raise a separate SVY case against the core repo.
@@ -251,8 +263,8 @@ channel, which was never rebuilt, silently stopping pod-wide databroadcast until
 | `DataNotifyBroadCasterRecoveryTest` | `com.servoy.extensions.plugins.broadcaster` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), broker-free (fakes `FakeChannel`/`FakeConnection`/`FakeServerAccess`) | CI: surefire in the `test` phase (`**/*Test.java`). Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
 
 Notes:
-- The test drives the real private `installShutdownListener` / `rebuildChannel` /
-  `getEffectiveMaxMessageSize` paths through reflection and a same-thread executor, and asserts
+- The test drives the real `installShutdownListener` / `rebuildChannel` /
+  `getEffectiveMaxMessageSize` paths (package-private, called directly) and a same-thread executor, and asserts
   on the `FakeChannel`/`FakeConnection` recordings — the fakes only record, the flush-vs-row
   decision stays in production (`DataNotifyListener`).
 - Covers the 10 acceptance criteria of `docs/SVY-21803-amqp-channel-recovery-size-guard.spec.md`
@@ -372,7 +384,7 @@ Covers `SecureXml.newSecureDocumentBuilderFactory()` / `newSecureDocumentBuilder
 | Test class | Package | Type | Covers |
 |-----------|---------|------|--------|
 | `XmlReaderProviderTest` (extended) | `com.servoy.extensions.plugins.xmlreader` | Plain JUnit 6, `@TempDir` | External entity (string, File, path, JSFile, deprecated `readXmlDocument`): secret never in the returned tree, external DTD + parameter entity (local file URL only), billion-laughs bomb returns `null`, plain / internal-subset / XHTML DOCTYPE parsed with real node names and text, encoding regression (ISO-8859-1 declaration, UTF-8 BOM, UTF-16, string with XML declaration) |
-| `SecureXmlParityTest` | `com.servoy.extensions.plugins.xmlreader` | One `@ParameterizedTest` set over both copies, loaded reflectively | DOCTYPE parses, external DTD not loaded, empty entity resolver, undefined entity is an error, plain document parses, expand-entity-references at default and XInclude off, all feature flags read back, XInclude not processed, external entity not resolved; fail closed (AC7): a test-local `FailingFactory` (installed via the `javax.xml.parsers.DocumentBuilderFactory` system property, guarded by `@ResourceLock`) refuses each of the four required `setFeature` calls in turn and `newSecureDocumentBuilderFactory()` must throw `ParserConfigurationException` on both copies; one test asserts both copies expose identical settings |
+| `SecureXmlParityTest` | `com.servoy.extensions.plugins.xmlreader` | One `@ParameterizedTest` set over both copies, reached through `SecureXmlTestAccess` of each package | DOCTYPE parses, external DTD not loaded, empty entity resolver, undefined entity is an error, plain document parses, expand-entity-references at default and XInclude off, all feature flags read back, XInclude not processed, external entity not resolved; fail closed (AC7): a test-local `FailingFactory` (installed via the `javax.xml.parsers.DocumentBuilderFactory` system property, guarded by `@ResourceLock`) refuses each of the four required `setFeature` calls in turn and `newSecureDocumentBuilderFactory()` must throw `ParserConfigurationException` on both copies; one test asserts both copies expose identical settings |
 | `PDFServletTest` (extended) | `com.servoy.extensions.plugins.pdf_forms.servlets` | Plain JUnit 6 + Mockito (as the existing tests) | A non-FDF body with an external entity pointing to a temp file: secret not in the statements, response or body; a plain DOCTYPE in an XFA submission is still read and stored (`aPlainDoctypeInAnXfaSubmissionIsStillReadAsXml`); `anXfaSubmissionIsReadAsXml` stays green |
 
 Notes:

@@ -70,7 +70,15 @@ possible — it is the source of truth for Java here and is always in sync with 
   the message is the **last** argument (`assertEquals(expected, actual, "msg")`), unlike JUnit 4.
 - The Jupiter version is the parent pom property `junit.jupiter.version`; surefire runs the
   JUnit Platform provider (`surefire-junit-platform`).
-- Test class name ends in `Test` (surefire include `**/*Test.java`).
+- Name a test class after its class with the suffix `Test` (convention). The build finds a test by its
+  `@Test` / `@ParameterizedTest` annotations, not by the class name (surefire include `**/*.java`): do not
+  add includes or excludes for a test.
+- Reflection only as the last resort (the SDD skill has the full rules): test through the public API, or
+  make the member package-private (visibility only, with a short comment) and call it from the test. Reflection
+  stays where what the test checks IS the set of members (every public constant of a class, every class of a
+  package), with a comment saying so. A test of a package-private class of another package uses a small
+  `XxxTestAccess` class in the test folder (`RestWSPluginTestAccess`, `SecureXmlTestAccess`). A dynamic proxy is
+  reflection too: use a Mockito mock.
 - Place tests in `com.servoy.extensions/test` under the package of the class under test,
   e.g. broadcaster tests → `com.servoy.extensions/test/com/servoy/extensions/plugins/broadcaster/`.
 - The RabbitMQ `Channel`/`Connection` are interfaces, so broadcaster logic can be tested

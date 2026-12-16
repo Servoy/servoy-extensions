@@ -82,17 +82,17 @@ public class DataNotifyBroadCasterRecoveryTest {
 		Properties settings = new Properties();
 		FakeServerAccess app = new FakeServerAccess(settings);
 
-		set("application", app);
-		set("connection", connection);
-		set("channelHolder", holder);
-		set("exchangeName", EXCHANGE);
-		set("routingKey", ROUTING);
+		plugin.application = app;
+		plugin.connection = connection;
+		plugin.channelHolder = holder;
+		plugin.exchangeName = EXCHANGE;
+		plugin.routingKey = ROUTING;
 		// run the rebuild synchronously on the calling thread so tests are
 		// deterministic
-		set("shutdownExecutor", new SameThreadExecutorService());
+		plugin.shutdownExecutor = new SameThreadExecutorService();
 
 		listener = new DataNotifyListener(ORIGIN, holder, connection, EXCHANGE, ROUTING, plugin);
-		set("dataNotifyListener", listener);
+		plugin.dataNotifyListener = listener;
 
 		// install the shutdown listener on the initial channel, as initialize() does
 		installShutdownListener(channel);
@@ -135,7 +135,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 		channel.fireShutdown(shutdown(false)); // this would try to rebuild - give it no channel yet
 		// the above rebuild failed (no enqueued channel); reset attempts so the real
 		// rebuild can run
-		set("rebuildAttempts", Integer.valueOf(0));
+		plugin.rebuildAttempts = 0;
 		setRebuildingFalse();
 
 		// holder channel is now closed; queue three ordered notifies
@@ -199,7 +199,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	public void channelCloseWhileUnloadingDoesNotRebuild() throws Exception {
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
-		set("unloading", Boolean.TRUE);
+		plugin.unloading = true;
 
 		channel.fireShutdown(shutdown(false));
 
@@ -213,9 +213,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	@Test
 	public void overlappingShutdownsRebuildOnlyOnce() throws Exception {
 		// mark a rebuild as already in progress; a shutdown signal must then be ignored
-		Field rebuilding = DataNotifyBroadCaster.class.getDeclaredField("rebuilding");
-		rebuilding.setAccessible(true);
-		((java.util.concurrent.atomic.AtomicBoolean) rebuilding.get(plugin)).set(true);
+		plugin.rebuilding.set(true);
 
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
@@ -360,7 +358,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 		// close the channel, queue several oversized row notifies, then rebuild and
 		// drain
 		channel.fireShutdown(shutdown(false));
-		set("rebuildAttempts", Integer.valueOf(0));
+		plugin.rebuildAttempts = 0;
 		setRebuildingFalse();
 
 		Object[] big = new Object[] { new byte[16384] };
@@ -393,7 +391,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	public void transientPublishFailureOnDrainReQueuesWithoutReentering() throws Exception {
 		// close, queue two small notifies
 		channel.fireShutdown(shutdown(false));
-		set("rebuildAttempts", Integer.valueOf(0));
+		plugin.rebuildAttempts = 0;
 		setRebuildingFalse();
 
 		listener.notifyDataChange("srv", "tab", dataset(1), 1, new Object[] { "a" }, null);
@@ -415,61 +413,32 @@ public class DataNotifyBroadCasterRecoveryTest {
 	// helpers
 	// =============================================================================================
 
-	private void installShutdownListener(FakeChannel ch) throws Exception {
-		Method m = DataNotifyBroadCaster.class.getDeclaredMethod("installShutdownListener",
-				com.rabbitmq.client.Channel.class, IDataNotifyService.class);
-		m.setAccessible(true);
-		m.invoke(plugin, ch, dataNotifyService);
+	private void installShutdownListener(FakeChannel ch) {
+		plugin.installShutdownListener(ch, dataNotifyService);
 	}
 
-	private void rebuildNow() throws Exception {
-		Method m = DataNotifyBroadCaster.class.getDeclaredMethod("rebuildChannel", IDataNotifyService.class);
-		m.setAccessible(true);
-		m.invoke(plugin, dataNotifyService);
+	private void rebuildNow() {
+		plugin.rebuildChannel(dataNotifyService);
 	}
 
-	private long invokeEffectiveMaxMessageSize() throws Exception {
-		Method m = DataNotifyBroadCaster.class.getDeclaredMethod("getEffectiveMaxMessageSize",
-				com.rabbitmq.client.Connection.class);
-		m.setAccessible(true);
-		return ((Long) m.invoke(plugin, connection)).longValue();
+	private long invokeEffectiveMaxMessageSize() {
+		return plugin.getEffectiveMaxMessageSize(connection);
 	}
 
 	private long effectiveLimit() {
-		try {
-			return invokeEffectiveMaxMessageSize();
-		} catch (Exception e) {
-			throw new RuntimeException(e);
-		}
+		return invokeEffectiveMaxMessageSize();
 	}
 
 	private Properties settings() {
-		try {
-			Field f = DataNotifyBroadCaster.class.getDeclaredField("application");
-			f.setAccessible(true);
-			FakeServerAccess app = (FakeServerAccess) f.get(plugin);
-			return app.getSettings();
-		} catch (Exception e) {
-			throw new RuntimeException(e);
-		}
+		return ((FakeServerAccess) plugin.application).getSettings();
 	}
 
-	private int failedListSize() throws Exception {
-		Field f = DataNotifyListener.class.getDeclaredField("failedList");
-		f.setAccessible(true);
-		return ((List<?>) f.get(listener)).size();
+	private int failedListSize() {
+		return listener.failedList.size();
 	}
 
-	private void setRebuildingFalse() throws Exception {
-		Field rebuilding = DataNotifyBroadCaster.class.getDeclaredField("rebuilding");
-		rebuilding.setAccessible(true);
-		((java.util.concurrent.atomic.AtomicBoolean) rebuilding.get(plugin)).set(false);
-	}
-
-	private void set(String name, Object value) throws Exception {
-		Field f = DataNotifyBroadCaster.class.getDeclaredField(name);
-		f.setAccessible(true);
-		f.set(plugin, value);
+	private void setRebuildingFalse() {
+		plugin.rebuilding.set(false);
 	}
 
 	private static com.servoy.j2db.dataprocessing.IDataSet dataset(int pk) {

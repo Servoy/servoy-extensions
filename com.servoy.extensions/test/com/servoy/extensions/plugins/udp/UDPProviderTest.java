@@ -77,12 +77,9 @@ public class UDPProviderTest
 		if (receiver != null) receiver.close();
 	}
 
-	@SuppressWarnings("unchecked")
-	private List<UDPSocket> sockets() throws Exception
+	private List<UDPSocket> sockets()
 	{
-		Field field = UDPPlugin.class.getDeclaredField("sockets");
-		field.setAccessible(true);
-		return (List<UDPSocket>)field.get(plugin);
+		return plugin.sockets;
 	}
 
 	private byte[] receive() throws Exception

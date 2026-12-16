@@ -151,22 +151,19 @@ public class AmortizationCalculationTest
 	}
 
 	@Test
-	public void eventTypesAreCheckedForTheirOwnParameters() throws Exception
+	public void eventTypesAreCheckedForTheirOwnParameters()
 	{
-		Method addEvent = AmortizationCalculation.class.getDeclaredMethod("addEvent", String.class, double.class, Date.class, Date.class, int.class,
-			int.class, int.class);
-		addEvent.setAccessible(true);
 		AmortizationCalculation c = new AmortizationCalculation();
 
 		// a rate change has no end date, period or repeat
-		assertFalse((Boolean)addEvent.invoke(c, "rate", 0.1, date(2005, 1, 1), date(2005, 2, 1), PERIOD_NONE, 1, -1));
-		assertFalse((Boolean)addEvent.invoke(c, "rate", 0.1, date(2005, 1, 1), null, PERIOD_MONTHLY, 1, -1));
+		assertFalse(c.addEvent("rate", 0.1, date(2005, 1, 1), date(2005, 2, 1), PERIOD_NONE, 1, -1));
+		assertFalse(c.addEvent("rate", 0.1, date(2005, 1, 1), null, PERIOD_MONTHLY, 1, -1));
 		// a period change has no amount
-		assertFalse((Boolean)addEvent.invoke(c, "period", 1.0, date(2005, 1, 1), null, PERIOD_MONTHLY, 1, -1));
-		assertFalse((Boolean)addEvent.invoke(c, "other", 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
-		assertFalse((Boolean)addEvent.invoke(c, null, 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
+		assertFalse(c.addEvent("period", 1.0, date(2005, 1, 1), null, PERIOD_MONTHLY, 1, -1));
+		assertFalse(c.addEvent("other", 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
+		assertFalse(c.addEvent(null, 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
 		// the event type is not case sensitive and stored in lower case
-		assertTrue((Boolean)addEvent.invoke(c, "LOAN", 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
+		assertTrue(c.addEvent("LOAN", 1.0, date(2005, 1, 1), null, PERIOD_NONE, 1, -1));
 		assertEquals("loan", c.getEvents().getRow(0)[0]);
 	}
 

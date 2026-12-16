@@ -452,9 +452,7 @@ public class DataNotifyBroadCasterInitializeTest
 		initialize();
 		ArgumentCaptor<RecoveryListener> listeners = ArgumentCaptor.forClass(RecoveryListener.class);
 		verify(recoverable, org.mockito.Mockito.times(2)).addRecoveryListener(listeners.capture());
-		java.lang.reflect.Field attempts = DataNotifyBroadCaster.class.getDeclaredField("rebuildAttempts");
-		attempts.setAccessible(true);
-		attempts.set(plugin, Integer.valueOf(3));
+		plugin.rebuildAttempts = 3;
 
 		for (RecoveryListener listener : listeners.getAllValues())
 		{
@@ -465,7 +463,7 @@ public class DataNotifyBroadCasterInitializeTest
 		verify(dataNotifyService).flushCachedDatabaseData("db:/crm/orders", null);
 		verify(dataNotifyService).flushCachedDatabaseData("db:/crm/customers", null);
 		// channel auto rebuild is enabled again
-		assertEquals(Integer.valueOf(0), attempts.get(plugin));
+		assertEquals(0, plugin.rebuildAttempts);
 
 		plugin.unload();
 		verify(recoverable).close();

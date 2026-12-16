@@ -90,11 +90,9 @@ public class SchedulerProviderTest
 		return f;
 	}
 
-	private static Scheduler scheduler() throws Exception
+	private static Scheduler scheduler()
 	{
-		Field field = SchedulerProvider.class.getDeclaredField("scheduler");
-		field.setAccessible(true);
-		return (Scheduler)field.get(null);
+		return SchedulerProvider.scheduler;
 	}
 
 	private static Trigger trigger(String job, String client) throws Exception

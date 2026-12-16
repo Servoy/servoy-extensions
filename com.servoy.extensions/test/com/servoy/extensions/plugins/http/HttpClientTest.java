@@ -79,13 +79,6 @@ public class HttpClientTest
 		return client;
 	}
 
-	private static Object invoke(HttpClient client, String name, Class< ? >[] types, Object... args) throws Exception
-	{
-		Method m = HttpClient.class.getDeclaredMethod(name, types);
-		m.setAccessible(true);
-		return m.invoke(client, args);
-	}
-
 	// --- config ---
 
 	@Test
@@ -189,8 +182,8 @@ public class HttpClientTest
 	{
 		HttpClient client = client(null);
 
-		assertInstanceOf(SSLContext.class, invoke(client, "createTrustAllSSLContext", new Class[0]));
-		assertInstanceOf(SSLContext.class, invoke(client, "createAllowedCertSSLContext", new Class[0]));
+		assertInstanceOf(SSLContext.class, client.createTrustAllSSLContext());
+		assertInstanceOf(SSLContext.class, client.createAllowedCertSSLContext());
 		assertNotNull(client.createFactoryForJava11());
 	}
 
@@ -211,7 +204,7 @@ public class HttpClientTest
 
 		assertNotNull(client.client);
 		// the keystore and the java cacerts truststore are both loaded
-		assertInstanceOf(SSLContext.class, invoke(client, "createSSLContextWithCert", new Class[] { HttpClientConfig.class }, config));
+		assertInstanceOf(SSLContext.class, client.createSSLContextWithCert(config));
 	}
 
 	@Test

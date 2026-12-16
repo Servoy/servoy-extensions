@@ -62,6 +62,7 @@ import org.mozilla.javascript.NativeObject;
 
 import com.servoy.extensions.plugins.rest_ws.RestWSClientPlugin;
 import com.servoy.extensions.plugins.rest_ws.RestWSPlugin;
+import com.servoy.extensions.plugins.rest_ws.RestWSPluginTestAccess;
 import com.servoy.j2db.IApplication;
 import com.servoy.j2db.IFormManager;
 import com.servoy.j2db.persistence.Solution;
@@ -174,9 +175,7 @@ public class RestWSServletTest
 		});
 		pool.setMaxTotalPerKey(1);
 		pool.setBlockWhenExhausted(false);
-		Field field = RestWSPlugin.class.getDeclaredField("clientPool");
-		field.setAccessible(true);
-		field.set(plugin, pool);
+		RestWSPluginTestAccess.setClientPool(plugin, pool);
 
 		request = mock(HttpServletRequest.class);
 		response = mock(HttpServletResponse.class);
