@@ -64,9 +64,10 @@ possible — it is the source of truth for Java here and is always in sync with 
 - **JUnit 6 (Jupiter)** — `org.junit.jupiter.api.Test`,
   `org.junit.jupiter.api.Assertions.*`, `@BeforeEach`/`@AfterEach`. From Servoy 2026.03 LTS all
   tests are on JUnit 6 (both `DataNotifyBroadCasterRecoveryTest` and the older
-  `RestWSServletMultipartDetectionTest` were migrated). Do not introduce JUnit 4 or Mockito
-  unless a test genuinely needs it (and then note the new dependency in the test pom); default
-  to plain Jupiter with hand-written fakes/stubs. Remember the Jupiter assertion-message order:
+  `RestWSServletMultipartDetectionTest` were migrated). Do not introduce JUnit 4. Mockito is
+  in the module's test dependencies and most tests use it (62 of the 86 test classes): mock the Servoy
+  runtime interfaces with it; for the RabbitMQ `Channel`/`Connection` a small hand-written fake that only
+  records calls reads clearer (see below). Remember the Jupiter assertion-message order:
   the message is the **last** argument (`assertEquals(expected, actual, "msg")`), unlike JUnit 4.
 - The Jupiter version is the parent pom property `junit.jupiter.version`; surefire runs the
   JUnit Platform provider (`surefire-junit-platform`).
