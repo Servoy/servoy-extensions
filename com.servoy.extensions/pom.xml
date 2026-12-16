@@ -8,7 +8,7 @@
     <parent>
         <groupId>com.servoy</groupId>
         <artifactId>com.servoy.extensions.parent</artifactId>
-        <version>2026.3.3-SNAPSHOT</version>
+        <version>2026.3.4-SNAPSHOT</version>
     </parent>
     <artifactId>com.servoy.extensions</artifactId>
     <repositories>
@@ -293,6 +293,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
                 <configuration>
+                    <!-- the tests assert on the English messages: pin the locale so a build on a machine
+                         with another default locale (e.g. nl) gives the same result as CI.
+                         @{argLine} keeps the JaCoCo agent that prepare-agent puts in argLine. -->
+                    <argLine>@{argLine} -Duser.language=en -Duser.country=US</argLine>
                     <includes>
                         <include>**/*Test.java</include>
                     </includes>
