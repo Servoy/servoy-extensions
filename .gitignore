@@ -5,3 +5,6 @@
 
 # OpenCode local index and session artifacts (not source)
 /.opencode/
+
+# case-review scratch reports (never committed)
+/docs/reviews/.work/
