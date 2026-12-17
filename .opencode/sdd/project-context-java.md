@@ -4,6 +4,10 @@ This is the Servoy **extensions** checkout: the server/client plugins and beans 
 with Servoy (mail, http, file, rest_ws, broadcaster/datanotifybroadcaster, pdf, workflows,
 oauth, etc.). SDD runs in Java repos here.
 
+## SDD variant
+
+This repo uses the **sdd-java-plain-next** shared skill (plain Java / Maven pipeline, current Java test rules).
+
 ## Checkout layout
 
 Workspace root: `servoy-extensions/`. Relevant projects (each an Eclipse `.project`):
