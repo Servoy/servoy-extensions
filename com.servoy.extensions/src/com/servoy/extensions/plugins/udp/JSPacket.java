@@ -94,7 +94,7 @@ public class JSPacket implements IScriptable, IJavaScriptType
 	}
 
 	/**
-	 * Returns the name of the host that sent the packet.
+	 * Returns the IP address of the host that sent the packet.
 	 *
 	 * @sample
 	 * var packet;
@@ -109,7 +109,7 @@ public class JSPacket implements IScriptable, IJavaScriptType
 	 * 	}
 	 * }
 	 *
-	 * @return The hostname or IP address from which this packet was sent.
+	 * @return The IP address (no host name lookup is done) from which this packet was sent.
 	 */
 	public String js_getHost()
 	{

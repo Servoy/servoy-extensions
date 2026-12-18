@@ -4,7 +4,7 @@
 Fix five confirmed defects in the udp plugin (`com.servoy.extensions.plugins.udp`) that were found while writing the unit tests of SVY-21825 and are currently pinned by "current behaviour (bug)" tests. After the change `writeUTF` returns the real number of bytes written, `readUTF` can read characters above U+07FF, `getHost` returns the real host address, `sendPacket(host, packet)` works without an explicit port, and reading/testing packets before the socket is started no longer throws a `NullPointerException`. The pinning tests are flipped to assert the correct behaviour.
 
 ## 2. Background
-Approved approach: Approach 1 of `docs/SVY-21873-triage.md` (fix in place, minimal edits). The triage report holds the root-cause analysis and git history; in short the defective lines are original plugin code (2010), not a regression. The leftover debug `main` mentioned in the ticket was already removed by `5571b59c SVY-21827` and is out of scope.
+Approved approach: Approach 1 of `docs/SVY-21873-triage.md` (fix in place, minimal edits). The triage report holds the root-cause analysis and git history; in short the `JSPacket` and buffer defects are original plugin code (2010), not a regression; the `sendPacket(host, packet)` port defect comes from `c24fd42b` (SVY-20061, 2025-03-13) which created `UDPSocket`. The leftover debug `main` mentioned in the ticket was already removed by `5571b59c SVY-21827` and is out of scope.
 
 Code (all under `com.servoy.extensions/src/com/servoy/extensions/plugins/udp/`):
 

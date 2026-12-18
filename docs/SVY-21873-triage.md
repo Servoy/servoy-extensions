@@ -51,5 +51,5 @@ PROCEED with approach 1:
 ## Git history findings
 - `5571b59c SVY-21827 Remove the leftover main() test harnesses [ai]` already removed the JSPacket `main`.
 - `0a9e6ac9 SVY-21825 Unit tests for the udp plugin [ai]` added the pinning tests (JSPacketTest, UDPSocketTest, UDPProviderTest, FakeDatagramSocket).
-- `d0866c7d` / `2b0d5e9a` (SVY-21330) only removed smart client code; `f2db3cc5` is an EOL normalisation. The defective lines predate these (original plugin code, 2010 copyright header), so there is no regression from a dependency or JDK bump.
+- `d0866c7d` / `2b0d5e9a` (SVY-21330) only removed smart client code; `f2db3cc5` is an EOL normalisation. The `JSPacket` and buffer defects predate these (original plugin code, 2010 copyright header), so there is no regression from a dependency or JDK bump. The exception is `UDPSocket.sendPacket(String, JSPacket)` using `socket.getPort()`: it comes from `c24fd42b` (SVY-20061, 2025-03-13), which created `UDPSocket`.
 - No prior spec in `docs/` for the udp plugin.

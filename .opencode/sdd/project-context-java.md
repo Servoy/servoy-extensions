@@ -41,7 +41,7 @@ Workspace root: `servoy-extensions/`. Relevant projects (each an Eclipse `.proje
   is **not** a plain quick build: it pulls many third-party artifacts and signs jars, so a
   full local `mvn package` is heavy and usually unnecessary for a single-plugin change.
 - Tests run in `com.servoy.extensions`'s own `test` phase (surefire with the JUnit Platform
-  provider, include `**/*Test.java`), BEFORE `package`/`verify` sign the jar — so they always
+  provider, include `**/*.java`, JUnit selects by annotation), BEFORE `package`/`verify` sign the jar — so they always
   run against the plain unsigned `target/classes`. JUnit 6 version via the parent property
   `junit.jupiter.version`; JaCoCo (`jacoco.version`) prepare-agent runs in `test` and the report
   in `verify` (`target/site/jacoco/jacoco.xml`, published to Jenkins via `recordCoverage`).
@@ -131,7 +131,7 @@ Relevant core facts (verified, read-only from here):
 
 ## Git / commit
 
-- Branch: `lts_2026` (origin `github.com/Servoy/servoy-extensions`). Do not push to a shared
+- Branch: the one the case targets (for example `lts_2026` for an LTS fix, `master` otherwise; origin `github.com/Servoy/servoy-extensions`). Do not push to a shared
   branch without being asked; commit locally.
 - Commit messages **must** end with ` [ai]` and include the Jira key, per repo AGENTS.md:
   ```
