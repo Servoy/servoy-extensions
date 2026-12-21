@@ -6,7 +6,7 @@ oauth, etc.). SDD runs in Java repos here.
 
 ## SDD variant
 
-This repo uses the **sdd-java-plain-next** shared skill (plain Java / Maven pipeline, current Java test rules).
+This repo uses the **sdd-java-plain** shared skill (plain Java / Maven pipeline, current Java test rules).
 
 ## Checkout layout
 
