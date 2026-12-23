@@ -233,7 +233,8 @@ keep green.
   class of a package), with a comment saying so (`OAuthProviderTest.everyProviderConstantCanBeCreated`,
   `BroadcastObjectInputFilterDriftTest`, the `Class.forName` of the allow list names in
   `BroadcastObjectInputFilterRejectionTest`). A dynamic proxy
-  (`java.lang.reflect.Proxy`) is reflection too: use a Mockito mock. A test of a class that lives in
+  (`java.lang.reflect.Proxy`) is reflection too: use a Mockito mock; a proxy only where a Mockito
+  mock cannot do it, with a comment saying why. A test of a class that lives in
   another package of the module uses a small `XxxTestAccess` class in the test folder, in the package of
   the class (`RestWSPluginTestAccess`, `SecureXmlTestAccess`), never reflection.
 - **How the build finds a test:** surefire hands every class to JUnit (`**/*.java` in the module pom),
