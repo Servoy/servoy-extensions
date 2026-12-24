@@ -294,6 +294,14 @@ work before `start()` / `js_startSocket()`.
 |-----------|---------|------|--------|
 | `JSPacketTest`, `UDPSocketTest`, `UDPProviderTest` | `com.servoy.extensions.plugins.udp` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), no network: `FakeDatagramSocket` records sends (its `localPort` is settable), the provider tests bind loopback sockets only | CI: surefire `test` phase. Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`, one `className` per run) |
 
+### SVY-21980 — udp plugin: readUTF length check without int overflow, setIndex ignores negative values
+
+Covers `JSPacket.readUTF` (the bound is `utflen <= length - index` with `index >= 0`, so a length prefix such as `7F FF FF FD` returns `null` instead of an `OutOfMemoryError`) and `JSPacket.setIndex` (a negative index is ignored).
+
+| Test class | Package | Type | Covers |
+|-----------|---------|------|--------|
+| `JSPacketTest` (extended) | `com.servoy.extensions.plugins.udp` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), in memory | `aHugeLengthPrefixReturnsNull` (prefix `7FFFFFFD`, index 4 afterwards), `aHugeGivenLengthAfterTheIndexMovedReturnsNull`, `otherWrappingOrInvalidLengthsReturnNull` (`@ParameterizedTest`: `MAX_VALUE`, `0x7FFFFFF0`, `MAX-3`, `MAX-4`, `MIN_VALUE`, -1, 0), `aLengthExactlyTheRemainingBytesIsRead`, `aLengthOneMoreThanTheRemainingBytesIsRejected`, `aLengthWithIndexBeyondTheLengthIsRejected`, `aNegativeIndexIsIgnoredBySetIndex`, `aThreeByteStringOfAGivenLengthAfterTheIndexMovedIsRead`, `aTruncatedThreeByteCharacterAtTheEndIsNull` |
+
 ### SVY-21887 — AMQP databroadcaster: exact-name deserialization allow list
 
 Covers `BroadcastObjectInputFilter` (plugin `com.servoy.extensions.plugins.broadcaster`), the `ObjectInputFilter` that

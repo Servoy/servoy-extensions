@@ -25,6 +25,8 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Reading and writing the binary content of a UDP packet. Pure in memory.
@@ -266,4 +268,112 @@ public class JSPacketTest
 		assertEquals(0, packet.js_getPort());
 		assertNull(packet.js_getHost());
 	}
+
+	@Test
+	public void aHugeLengthPrefixReturnsNull()
+	{
+		// prefix 0x7FFFFFFD: index (4) + utflen wrapped to a negative number and passed the old check
+		JSPacket read = received(new byte[] { 0x7F, (byte)0xFF, (byte)0xFF, (byte)0xFD, 1, 2, 3, 4 });
+
+		assertNull(read.js_readUTF());
+		// only the 4 byte prefix is consumed
+		assertEquals(4, read.js_getIndex());
+	}
+
+	@Test
+	public void aHugeGivenLengthAfterTheIndexMovedReturnsNull()
+	{
+		JSPacket read = received(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+		read.js_setIndex(4);
+
+		assertNull(read.js_readUTF(Integer.MAX_VALUE - 2));
+		assertEquals(4, read.js_getIndex());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { Integer.MAX_VALUE, 0x7FFFFFF0, Integer.MAX_VALUE - 3, Integer.MAX_VALUE - 4, Integer.MIN_VALUE, -1, 0 })
+	public void otherWrappingOrInvalidLengthsReturnNull(int utflen)
+	{
+		JSPacket read = received(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+		read.js_setIndex(4);
+
+		assertNull(read.js_readUTF(utflen));
+		assertEquals(4, read.js_getIndex());
+	}
+
+	@Test
+	public void aLengthExactlyTheRemainingBytesIsRead()
+	{
+		JSPacket read = received("abcdef".getBytes(StandardCharsets.US_ASCII));
+		read.js_setIndex(2);
+
+		assertEquals("cdef", read.js_readUTF(4));
+		assertEquals(6, read.js_getIndex());
+	}
+
+	@Test
+	public void aLengthOneMoreThanTheRemainingBytesIsRejected()
+	{
+		JSPacket read = received("abcdef".getBytes(StandardCharsets.US_ASCII));
+		read.js_setIndex(2);
+
+		assertNull(read.js_readUTF(5));
+		assertEquals(2, read.js_getIndex());
+	}
+
+	@Test
+	public void aLengthWithIndexBeyondTheLengthIsRejected() throws Exception
+	{
+		DatagramPacket dp = new DatagramPacket(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 8, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), 4321);
+		JSPacket read = new JSPacket(dp);
+		read.js_setIndex(6);
+		// the datagram is now shorter than the index (the buffer is not)
+		dp.setLength(4);
+
+		assertNull(read.js_readUTF(1));
+		assertEquals(6, read.js_getIndex());
+	}
+
+	@Test
+	public void aNegativeIndexIsIgnoredBySetIndex()
+	{
+		JSPacket fresh = new JSPacket();
+		fresh.js_setIndex(-1);
+		assertEquals(0, fresh.js_getIndex());
+
+		JSPacket read = received("abcdef".getBytes(StandardCharsets.US_ASCII));
+		read.js_setIndex(2);
+		read.js_setIndex(-1);
+		assertEquals(2, read.js_getIndex());
+		read.js_setIndex(-5);
+		assertEquals(2, read.js_getIndex());
+
+		// reading still works from the unchanged index
+		assertEquals("cd", read.js_readUTF(2));
+
+		read.js_setIndex(0);
+		assertEquals(0, read.js_getIndex());
+	}
+
+	@Test
+	public void aThreeByteStringOfAGivenLengthAfterTheIndexMovedIsRead()
+	{
+		JSPacket read = received("a\u20ac\u00e9".getBytes(StandardCharsets.UTF_8));
+		read.js_setIndex(1);
+
+		assertEquals("\u20ac\u00e9", read.js_readUTF(5));
+		assertEquals(6, read.js_getIndex());
+	}
+
+	@Test
+	public void aTruncatedThreeByteCharacterAtTheEndIsNull()
+	{
+		assertNull(received(new byte[] { (byte)0xE2, (byte)0x82 }).js_readUTF(2));
+
+		JSPacket read = received(new byte[] { 'x', (byte)0xE2, (byte)0x82 });
+		read.js_setIndex(1);
+		assertNull(read.js_readUTF(2));
+		assertEquals(1, read.js_getIndex());
+	}
 }
+
