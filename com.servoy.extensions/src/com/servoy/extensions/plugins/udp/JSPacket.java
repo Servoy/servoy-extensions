@@ -442,7 +442,8 @@ public class JSPacket implements IScriptable, IJavaScriptType
 				utflen = length.intValue();
 			}
 
-			if (utflen > 0 && (index + utflen) <= enclosed.getLength())
+			// utflen can come straight from a received datagram: compare against the remaining bytes (no int overflow, never allocate more than the datagram holds)
+			if (utflen > 0 && index >= 0 && utflen <= enclosed.getLength() - index)
 			{
 				byte[] bytearr = enclosed.getData();
 				char[] chararr = new char[utflen];
@@ -523,7 +524,8 @@ public class JSPacket implements IScriptable, IJavaScriptType
 
 	public void setIndex(int i)
 	{
-		if (i < writtenBytes)
+		// a negative index is ignored, like an index past the written bytes
+		if (i >= 0 && i < writtenBytes)
 		{
 			index = i;
 		}
