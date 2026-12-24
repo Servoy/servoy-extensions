@@ -23,18 +23,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.io.IOException;
 import java.util.AbstractList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.rabbitmq.client.Connection;
+import com.rabbitmq.client.ConnectionFactory;
 import com.servoy.j2db.plugins.IDataNotifyService;
+import com.servoy.j2db.plugins.IServerAccess;
 import com.servoy.j2db.util.DataSourceUtils;
 
 /**
@@ -42,60 +46,73 @@ import com.servoy.j2db.util.DataSourceUtils;
  * size guard added to {@link DataNotifyBroadCaster} /
  * {@link DataNotifyListener}.
  *
- * The plugin's {@code initialize} opens a real AMQP connection, so these tests
- * do not call it. Instead they wire a {@link DataNotifyBroadCaster} with the
- * same collaborators {@code initialize} would build - a {@link FakeConnection},
- * a {@link FakeChannel} in a {@link ChannelHolder}, a
- * {@link DataNotifyListener} and a same-thread shutdown executor - through
- * reflection, then drive the private {@code installShutdownListener} /
- * {@code rebuildChannel} / {@code declareAndConsume} paths exactly as
- * {@code initialize} wires them. Because the shutdown executor runs on the
- * calling thread, firing the fake channel's {@code ShutdownListener} runs the
- * whole rebuild synchronously, so every assertion is deterministic with no
- * timing waits.
+ * The plugin is started through its real {@code initialize}: the
+ * {@code createConnectionFactory} seam hands out a {@link FakeConnection} whose
+ * first channel is a {@link FakeChannel}, and the {@code createShutdownExecutor}
+ * seam returns a same-thread executor. {@code initialize} then builds the
+ * channel holder and the {@link DataNotifyListener} (captured when it registers
+ * with the data notify service) and installs the shutdown listener, exactly as
+ * in production. Because the shutdown executor runs on the calling thread,
+ * firing the fake channel's {@code ShutdownListener} runs the whole rebuild
+ * synchronously, so every assertion is deterministic with no timing waits.
  *
  * Covers spec §5 acceptance criteria 1-10.
  */
 @SuppressWarnings("nls")
 public class DataNotifyBroadCasterRecoveryTest {
-	private static final String ORIGIN = DataNotifyBroadCaster.ORIGIN_SERVER_UUID;
-	private static final String EXCHANGE = "databroadcast";
-	private static final String ROUTING = "";
-
+	private final Properties settings = new Properties();
 	private DataNotifyBroadCaster plugin;
 	private FakeConnection connection;
 	private FakeChannel channel;
-	private ChannelHolder holder;
 	private DataNotifyListener listener;
 	private RecordingDataNotifyService dataNotifyService;
 
 	@BeforeEach
 	void setUp() throws Exception {
-		plugin = new DataNotifyBroadCaster();
 		// a generous 1 MB frame max -> ~1 MB-minus-margin effective limit for most
 		// tests
 		connection = new FakeConnection(1024 * 1024);
 		channel = new FakeChannel();
-		holder = new ChannelHolder(channel);
+		connection.enqueueChannel(channel);
 		dataNotifyService = new RecordingDataNotifyService();
 
-		Properties settings = new Properties();
-		FakeServerAccess app = new FakeServerAccess(settings);
+		IServerAccess app = new FakeServerAccess(settings) {
+			@Override
+			public IDataNotifyService getDataNotifyService() {
+				return dataNotifyService;
+			}
+		};
+		plugin = new DataNotifyBroadCaster() {
+			@Override
+			ConnectionFactory createConnectionFactory() {
+				return new ConnectionFactory() {
+					@Override
+					public Connection newConnection() throws IOException {
+						return connection;
+					}
+				};
+			}
 
-		plugin.application = app;
-		plugin.connection = connection;
-		plugin.channelHolder = holder;
-		plugin.exchangeName = EXCHANGE;
-		plugin.routingKey = ROUTING;
-		// run the rebuild synchronously on the calling thread so tests are
-		// deterministic
-		plugin.shutdownExecutor = new SameThreadExecutorService();
+			@Override
+			ExecutorService createShutdownExecutor(int poolSize) {
+				// run the rebuild synchronously on the calling thread so tests are
+				// deterministic
+				return new SameThreadExecutorService();
+			}
+		};
+		settings.setProperty("amqpbroadcaster.hostname", "rabbit.example");
+		plugin.initialize(app);
 
-		listener = new DataNotifyListener(ORIGIN, holder, connection, EXCHANGE, ROUTING, plugin);
-		plugin.dataNotifyListener = listener;
+		listener = dataNotifyService.registered;
+		assertNotNull(listener, "initialize must register the data notify listener");
+		// count only the channels a rebuild creates, not the initial one
+		connection.createChannelCount = 0;
+	}
 
-		// install the shutdown listener on the initial channel, as initialize() does
-		installShutdownListener(channel);
+	@AfterEach
+	void tearDown() throws Exception {
+		// stops the shared executor that initialize() created
+		plugin.unload();
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -111,7 +128,6 @@ public class DataNotifyBroadCasterRecoveryTest {
 
 		assertEquals(1, connection.createChannelCount,
 				"a fresh channel must be created from the still-open connection");
-		assertSame(rebuilt, holder.getChannel(), "the holder must point at the rebuilt channel");
 		assertEquals(1, rebuilt.declaredExchanges.size(), "the fanout exchange must be re-declared on the new channel");
 		assertEquals("databroadcast", rebuilt.declaredExchanges.get(0));
 		assertEquals(1, rebuilt.boundQueues.size(), "the queue must be re-declared/bound on the new channel");
@@ -119,7 +135,8 @@ public class DataNotifyBroadCasterRecoveryTest {
 		assertFalse(rebuilt.shutdownListeners.isEmpty(),
 				"a fresh shutdown listener must be installed on the new channel");
 
-		// a publish after the rebuild lands on the NEW channel, not the dead one
+		// a publish after the rebuild lands on the NEW channel, not the dead one: the holder points at the rebuilt
+		// channel
 		listener.notifyDataChange("srv", "tab", null, 1, null, null);
 		assertEquals(0, channel.publishCount(), "nothing should be published on the dead channel after rebuild");
 		assertEquals(1, rebuilt.publishCount(), "the publish must land on the rebuilt channel");
@@ -147,7 +164,6 @@ public class DataNotifyBroadCasterRecoveryTest {
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
 		// a second shutdown drives the actual rebuild + drain
-		holder.getChannel(); // dead channel still in holder
 		rebuildNow();
 
 		assertEquals(3, rebuilt.publishCount(), "the whole failedList must drain onto the rebuilt channel");
@@ -175,7 +191,10 @@ public class DataNotifyBroadCasterRecoveryTest {
 		channel.fireShutdown(shutdown(true));
 
 		assertEquals(0, connection.createChannelCount, "an application-initiated close must not create a new channel");
-		assertSame(channel, holder.getChannel(), "the holder must still point at the original channel");
+		// the holder still points at the original (now closed) channel: a publish is queued, not sent on another one
+		listener.notifyDataChange("srv", "tab", dataset(1), 1, null, null);
+		assertEquals(0, rebuilt.publishCount(), "nothing may be published on a channel that was not swapped in");
+		assertEquals(1, failedListSize(), "the publish must be queued for the closed original channel");
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -192,7 +211,9 @@ public class DataNotifyBroadCasterRecoveryTest {
 
 		assertEquals(0, connection.createChannelCount,
 				"no rebuild when the connection itself is closing - the connection recovery path owns that");
-		assertSame(channel, holder.getChannel());
+		listener.notifyDataChange("srv", "tab", dataset(1), 1, null, null);
+		assertEquals(0, rebuilt.publishCount(), "nothing may be published on a channel that was not swapped in");
+		assertEquals(1, failedListSize(), "the publish must be queued while the connection is closed");
 	}
 
 	@Test
@@ -413,12 +434,12 @@ public class DataNotifyBroadCasterRecoveryTest {
 	// helpers
 	// =============================================================================================
 
-	private void installShutdownListener(FakeChannel ch) {
-		plugin.installShutdownListener(ch, dataNotifyService);
-	}
-
+	/**
+	 * Runs a rebuild through the production path: a broker-initiated close of the original channel fires the
+	 * shutdown listener that initialize() installed, which runs the rebuild on the same-thread executor.
+	 */
 	private void rebuildNow() {
-		plugin.rebuildChannel(dataNotifyService);
+		channel.fireShutdown(shutdown(false));
 	}
 
 	private long invokeEffectiveMaxMessageSize() {
@@ -430,7 +451,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	}
 
 	private Properties settings() {
-		return ((FakeServerAccess) plugin.application).getSettings();
+		return settings;
 	}
 
 	private int failedListSize() {
@@ -510,12 +531,15 @@ public class DataNotifyBroadCasterRecoveryTest {
 	}
 
 	/**
-	 * Records flushCachedDatabaseData / notifyDataChange so the consumer side can
-	 * be observed if needed.
+	 * Captures the {@link DataNotifyListener} that initialize() registers, so the
+	 * tests publish through it.
 	 */
 	private static final class RecordingDataNotifyService implements IDataNotifyService {
+		DataNotifyListener registered;
+
 		@Override
 		public void registerDataNotifyListener(com.servoy.j2db.plugins.IDataNotifyListener l) {
+			registered = (DataNotifyListener) l;
 		}
 
 		@Override

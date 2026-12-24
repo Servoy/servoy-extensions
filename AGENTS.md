@@ -264,8 +264,9 @@ channel, which was never rebuilt, silently stopping pod-wide databroadcast until
 | `DataNotifyBroadCasterRecoveryTest` | `com.servoy.extensions.plugins.broadcaster` (in `com.servoy.extensions/test`) | Plain JUnit 6 (Jupiter), broker-free (fakes `FakeChannel`/`FakeConnection`/`FakeServerAccess`) | CI: surefire in the `test` phase (`**/*Test.java`). Locally: `eclipse-ide_runJUnitTests` (project `com.servoy.extensions`, `junitVersion: "6"`) |
 
 Notes:
-- The test drives the real `installShutdownListener` / `rebuildChannel` /
-  `getEffectiveMaxMessageSize` paths (package-private, called directly) and a same-thread executor, and asserts
+- The test starts the plugin through the real `initialize` (the `createConnectionFactory` seam hands out the
+  `FakeConnection`, the `createShutdownExecutor` seam a same-thread executor), fires the shutdown listener that
+  `initialize` installed to run `rebuildChannel`, calls `getEffectiveMaxMessageSize` directly, and asserts
   on the `FakeChannel`/`FakeConnection` recordings — the fakes only record, the flush-vs-row
   decision stays in production (`DataNotifyListener`).
 - Covers the 10 acceptance criteria of `docs/SVY-21803-amqp-channel-recovery-size-guard.spec.md`

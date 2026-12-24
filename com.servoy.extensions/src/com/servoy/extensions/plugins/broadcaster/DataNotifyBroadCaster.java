@@ -113,24 +113,23 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	/** Short backoff between channel-rebuild attempts (ms) so we never retry in a tight loop. */
 	private static final long REBUILD_BACKOFF_MS = 2000;
 
-	// The fields without "private" are package-private so that the broadcaster tests, in this package, can set up the state
-	// that initialize() builds from a live AMQP broker (connection, channel, executor, listener, names) and read the
-	// rebuild state, without reflection.
-	Connection connection;
-	ChannelHolder channelHolder;
-	DataNotifyListener dataNotifyListener;
+	private Connection connection;
+	private ChannelHolder channelHolder;
+	private DataNotifyListener dataNotifyListener;
 	private ExecutorService sharedExecutor;
-	ExecutorService shutdownExecutor;
+	private ExecutorService shutdownExecutor;
 
 	private IBroadcastMessageConsumer messageConsumer;
-	IServerAccess application;
+	private IServerAccess application;
 
+	// The rebuild state is package-private (not private) so that the broadcaster tests, in this package, can put the
+	// plugin in a state a fake broker cannot bring about (unloading, a rebuild in progress, the attempts used up).
 	volatile boolean unloading = false;
 	final AtomicBoolean rebuilding = new AtomicBoolean(false);
 	volatile int rebuildAttempts = 0;
 
-	String exchangeName;
-	String routingKey;
+	private String exchangeName;
+	private String routingKey;
 	private Map<String, Object> queueArgs;
 
 	/**
@@ -205,7 +204,7 @@ public class DataNotifyBroadCaster implements IServerPlugin
 			factory.setSharedExecutor(sharedExecutor);
 
 			int shutdownPoolSize = Utils.getAsInteger(app.getSettings().getProperty("amqpbroadcaster.shutdownexecutor.poolsize", "2"));
-			shutdownExecutor = Executors.newFixedThreadPool(shutdownPoolSize);
+			shutdownExecutor = createShutdownExecutor(shutdownPoolSize);
 			factory.setShutdownExecutor(shutdownExecutor);
 
 			String keystorePath = app.getSettings().getProperty("amqpbroadcaster.keystore.path");
@@ -364,6 +363,15 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	}
 
 	/**
+	 * Creates the executor that processes the connection/channel shutdown signals and runs the channel rebuild
+	 * (package-private so a test can run the rebuild on the calling thread).
+	 */
+	ExecutorService createShutdownExecutor(int poolSize)
+	{
+		return Executors.newFixedThreadPool(poolSize);
+	}
+
+	/**
 	 * Declares the fanout exchange on the given channel. Shared by the initial setup and the channel
 	 * rebuild path so both declare the exchange identically.
 	 */
@@ -460,8 +468,7 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	 * stays open. Application-initiated closes (our own unload()/channel.close()) and closes that happen
 	 * because the connection itself is going down are left to the connection-level recovery path.
 	 */
-	// package-private (not private) so that the broadcaster tests, in this package, can call it directly
-	void installShutdownListener(final Channel channel, final IDataNotifyService dataNotifyService)
+	private void installShutdownListener(final Channel channel, final IDataNotifyService dataNotifyService)
 	{
 		channel.addShutdownListener(cause -> {
 			boolean appInitiated = cause.isInitiatedByApplication();
