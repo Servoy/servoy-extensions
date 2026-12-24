@@ -128,6 +128,8 @@ public class CustomApiBuilder
 			Class< ? > clazz = Class.forName(accessTokenExtractor);
 			if (TokenExtractor.class.isAssignableFrom(clazz))
 			{
+				// reflection by nature: the class name comes from the solution, and scribejava token extractors expose
+				// their singleton only through a static instance() method
 				Method instance = clazz.getDeclaredMethod("instance");
 				tokenExtractor = (TokenExtractor<OAuth2AccessToken>)instance.invoke(null, (Object[])null);
 				return this;
@@ -155,6 +157,8 @@ public class CustomApiBuilder
 			Class< ? > clazz = Class.forName(clientAuthentication);
 			if (ClientAuthentication.class.isAssignableFrom(clazz))
 			{
+				// reflection by nature: the class name comes from the solution, and scribejava client authentications
+				// expose their singleton only through a static instance() method
 				Method instance = clazz.getDeclaredMethod("instance");
 				_clientAuthentication = (ClientAuthentication)instance.invoke(null, (Object[])null);
 				return this;

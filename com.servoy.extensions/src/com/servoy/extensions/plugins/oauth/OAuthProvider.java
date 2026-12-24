@@ -219,6 +219,8 @@ public class OAuthProvider implements IScriptable, IReturnedTypesProvider
 					Class< ? > clazz = Class.forName(provider);
 					if (DefaultApi20.class.isAssignableFrom(clazz))
 					{
+						// reflection by nature: the class name comes from the solution, and scribejava apis expose their
+						// singleton only through a static instance() method
 						Method instance = clazz.getDeclaredMethod("instance");
 						return (DefaultApi20)instance.invoke(null, (Object[])null);
 					}

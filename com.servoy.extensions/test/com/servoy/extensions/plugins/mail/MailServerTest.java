@@ -49,6 +49,7 @@ import com.servoy.j2db.plugins.IServerPlugin;
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 
 /**
  * MailServer plugin setup, access checks and the small data classes of the mail plugin.
@@ -152,9 +153,29 @@ public class MailServerTest
 
 	// --- error messages ---
 
-	private static String fullMessage(Exception e)
+	/**
+	 * The message of the plain Exception that sendMail throws when sending fails with the given exception.
+	 */
+	private String fullMessage(Exception e)
 	{
-		return MailServer.getFullMessage(e);
+		when(Boolean.valueOf(access.isAuthenticated("client"))).thenReturn(Boolean.TRUE);
+		MailServer failing = new MailServer()
+		{
+			@Override
+			void send(MimeMessage message) throws MessagingException
+			{
+				if (e instanceof MessagingException messagingException) throw messagingException;
+				throw (RuntimeException)e;
+			}
+		};
+		failing.initialize(access);
+		settings.setProperty("mail.from", "default@example.com");
+
+		Exception thrown = assertThrows(Exception.class,
+			() -> failing.sendMail("client", "a@example.com", null, "s", "t", null, null, null, null));
+		// a plain Exception, the jakarta.mail one may not be serializable to the client
+		assertEquals(Exception.class, thrown.getClass());
+		return thrown.getMessage();
 	}
 
 	@Test
@@ -172,10 +193,10 @@ public class MailServerTest
 	public void causesAndDuplicatesAreHandled() throws Exception
 	{
 		IOException io = new IOException("connection reset");
-		Exception wrapped = new Exception("connection reset", io);
+		RuntimeException wrapped = new RuntimeException("connection reset", io);
 
 		assertEquals("connection reset", fullMessage(wrapped));
-		assertEquals("java.lang.Exception", fullMessage(new Exception()));
+		assertEquals("java.lang.RuntimeException", fullMessage(new RuntimeException()));
 	}
 
 	@Test

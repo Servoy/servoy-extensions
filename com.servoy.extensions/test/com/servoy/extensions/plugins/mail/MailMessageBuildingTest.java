@@ -58,6 +58,7 @@ public class MailMessageBuildingTest
 
 	private Properties settings;
 	private MailServer server;
+	private MimeMessage sent;
 
 	@BeforeEach
 	public void setUp() throws Exception
@@ -66,7 +67,15 @@ public class MailMessageBuildingTest
 		IServerAccess access = mock(IServerAccess.class);
 		when(access.getSettings()).thenReturn(settings);
 		when(Boolean.valueOf(access.isAuthenticated("client"))).thenReturn(Boolean.TRUE);
-		server = new MailServer();
+		server = new MailServer()
+		{
+			@Override
+			void send(MimeMessage message)
+			{
+				// record the message that sendMail built instead of sending it
+				sent = message;
+			}
+		};
 		server.initialize(access);
 		// added after initialize, so they are not copied to the system properties
 		settings.setProperty("mail.from", "default@example.com");
@@ -77,7 +86,9 @@ public class MailMessageBuildingTest
 	private MimeMessage build(String to, String from, String subject, String text, String cc, String bcc, Attachment[] attachments, String... override)
 		throws Exception
 	{
-		MimeMessage message = server.createMessage(to, from, subject, text, cc, bcc, attachments, override.length == 0 ? null : override);
+		sent = null;
+		server.sendMail("client", to, from, subject, text, cc, bcc, attachments, override.length == 0 ? null : override);
+		MimeMessage message = sent;
 		message.saveChanges();
 		return message;
 	}

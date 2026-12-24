@@ -221,8 +221,7 @@ public class MailServer implements IMailService, IServerPlugin
 	 * Flattens the message of an exception and its JavaMail next-exception / cause chain into one string,
 	 * so the real SMTP reply (for example a 550 rejection) is not lost when rethrowing a plain Exception.
 	 */
-	// package-private (not private) so that MailServerTest, in this package, can call it directly
-	static String getFullMessage(Exception ex)
+	private static String getFullMessage(Exception ex)
 	{
 		StringBuilder sb = new StringBuilder();
 		Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -258,8 +257,7 @@ public class MailServer implements IMailService, IServerPlugin
 		sb.append(msg);
 	}
 
-	// package-private (not private) so that MailMessageBuildingTest, in this package, can call it directly
-	MimeMessage createMessage(String to, String from, String subject, String rawMsgText, String cc, String bcc, Attachment[] attachments,
+	private MimeMessage createMessage(String to, String from, String subject, String rawMsgText, String cc, String bcc, Attachment[] attachments,
 		String[] overrideProperties) throws Exception
 	{
 		// create a new Session object
