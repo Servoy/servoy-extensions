@@ -82,9 +82,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	public final Logger log = LoggerFactory.getLogger(RestWSPlugin.class);
 
 	private JSONSerializerWrapper serializerWrapper;
-	// package-private (not private) so that the tests of this package can set the pool that is normally built from the settings;
-	// the tests of the servlets package use RestWSPluginTestAccess (test folder, this package)
-	GenericKeyedObjectPool<String, IHeadlessClient> clientPool = null;
+	private GenericKeyedObjectPool<String, IHeadlessClient> clientPool = null;
 	private Boolean shouldReloadSolutionAfterRequest;
 	private Boolean useJSUploadForBinaryData;
 	private IServerAccess application;
@@ -207,6 +205,14 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 		return sendUserPropertiesHeaders.booleanValue();
 	}
 
+	/**
+	 * Seam: starts the headless client that the pool hands out; tests (also from the servlets package) override it so that no client is started.
+	 */
+	protected IHeadlessClient createHeadlessClient(String solutionName, String[] solOpenArgs) throws Exception
+	{
+		return HeadlessClientFactory.createHeadlessClient(solutionName, solOpenArgs);
+	}
+
 	synchronized KeyedObjectPool<String, IHeadlessClient> getClientPool()
 	{
 		if (clientPool == null)
@@ -301,7 +307,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 						solutionName = arr[0];
 						solOpenArgs = Utils.arrayJoin(SOLUTION_OPEN_METHOD_ARGS, new String[] { "nodebug" });
 					}
-					return HeadlessClientFactory.createHeadlessClient(solutionName, solOpenArgs);
+					return RestWSPlugin.this.createHeadlessClient(solutionName, solOpenArgs);
 				}
 
 				@Override

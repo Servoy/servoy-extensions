@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -46,10 +47,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ScheduledExecutorService;
 
-import org.apache.commons.pool2.BaseKeyedPooledObjectFactory;
-import org.apache.commons.pool2.PooledObject;
-import org.apache.commons.pool2.impl.DefaultPooledObject;
-import org.apache.commons.pool2.impl.GenericKeyedObjectPool;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +59,6 @@ import org.mozilla.javascript.NativeObject;
 
 import com.servoy.extensions.plugins.rest_ws.RestWSClientPlugin;
 import com.servoy.extensions.plugins.rest_ws.RestWSPlugin;
-import com.servoy.extensions.plugins.rest_ws.RestWSPluginTestAccess;
 import com.servoy.j2db.IApplication;
 import com.servoy.j2db.IFormManager;
 import com.servoy.j2db.persistence.Solution;
@@ -75,6 +71,8 @@ import com.servoy.j2db.scripting.IExecutingEnviroment;
 import com.servoy.j2db.scripting.JSMap;
 import com.servoy.j2db.scripting.JSUpload;
 import com.servoy.j2db.scripting.ScopesScope;
+import com.servoy.j2db.server.shared.ApplicationServerRegistry;
+import com.servoy.j2db.server.shared.IApplicationServerSingleton;
 import com.servoy.j2db.server.shared.IHeadlessClient;
 import com.servoy.j2db.util.ServoyException;
 
@@ -106,7 +104,6 @@ public class RestWSServletTest
 	private GlobalScope scope;
 	private RestWSClientPlugin clientPlugin;
 	private final Map<String, String> userProperties = new HashMap<>();
-	private GenericKeyedObjectPool<String, IHeadlessClient> pool;
 
 	private HttpServletRequest request;
 	private HttpServletResponse response;
@@ -123,11 +120,23 @@ public class RestWSServletTest
 	{
 		settings.setProperty("rest_ws_reload_solution_after_request", "false");
 		settings.setProperty("servoy.ng_web_client.temp.uploadir", tmp.resolve("uploads").toString());
+		// the pool is built from the settings: one client per solution, fail when exhausted
+		settings.setProperty("rest_ws_plugin_client_pool_size", "1");
+		settings.setProperty("rest_ws_plugin_client_pool_exhausted_action", "fail");
+		ApplicationServerRegistry.destroy();
+		ApplicationServerRegistry.setApplicationServerSingleton(mock(IApplicationServerSingleton.class));
 		serverAccess = mock(IServerAccess.class);
 		when(serverAccess.getSettings()).thenReturn(settings);
 		executor = mock(ScheduledExecutorService.class);
 		when(serverAccess.getExecutor()).thenReturn(executor);
-		plugin = new RestWSPlugin();
+		plugin = new RestWSPlugin()
+		{
+			@Override
+			protected IHeadlessClient createHeadlessClient(String solutionName, String[] solOpenArgs)
+			{
+				return client;
+			}
+		};
 		plugin.initialize(serverAccess);
 		servlet = new RestWSServlet("rest_ws", plugin);
 
@@ -163,23 +172,6 @@ public class RestWSServletTest
 		when(engine.getScopesScope()).thenReturn(scopes);
 		when(scopes.getGlobalScope("api")).thenReturn(scope);
 
-		pool = new GenericKeyedObjectPool<>(new BaseKeyedPooledObjectFactory<String, IHeadlessClient>()
-		{
-			@Override
-			public IHeadlessClient create(String key)
-			{
-				return client;
-			}
-
-			@Override
-			public PooledObject<IHeadlessClient> wrap(IHeadlessClient value)
-			{
-				return new DefaultPooledObject<>(value);
-			}
-		});
-		pool.setMaxTotalPerKey(1);
-		pool.setBlockWhenExhausted(false);
-		RestWSPluginTestAccess.setClientPool(plugin, pool);
 
 		request = mock(HttpServletRequest.class);
 		response = mock(HttpServletResponse.class);
@@ -218,7 +210,8 @@ public class RestWSServletTest
 	public void tearDown()
 	{
 		servlet.destroy();
-		pool.close();
+		plugin.beforeShutdown();
+		ApplicationServerRegistry.destroy();
 	}
 
 	// --- helpers ---
@@ -352,7 +345,7 @@ public class RestWSServletTest
 		verify(response).setHeader("Cache-Control", "max-age=0, must-revalidate, proxy-revalidate");
 		verify(response).setHeader("Access-Control-Allow-Origin", "*");
 		verify(response).setHeader("Access-Control-Expose-Headers", "servoy.userproperties");
-		assertEquals(1, pool.getNumIdle("sol"));
+		assertSame(client, plugin.getClient("sol"));
 	}
 
 	@Test
@@ -581,7 +574,7 @@ public class RestWSServletTest
 
 		call("GET", "/rest_ws/sol/api");
 
-		assertEquals(1, pool.getNumIdle("sol:nodebug"));
+		assertSame(client, plugin.getClient("sol:nodebug"));
 		verify(response).setHeader("Access-Control-Expose-Headers", "servoy.nodebug, servoy.userproperties");
 	}
 
@@ -690,7 +683,7 @@ public class RestWSServletTest
 
 		verify(response).setStatus(409);
 		// a user script exception does not force a reload
-		assertEquals(1, pool.getNumIdle("sol"));
+		assertSame(client, plugin.getClient("sol"));
 	}
 
 	@Test
@@ -731,7 +724,6 @@ public class RestWSServletTest
 
 		verify(response).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 		// not a user script exception: the client goes back through the (mocked) reload executor
-		assertEquals(0, pool.getNumIdle("sol"));
 		verify(executor).execute(any());
 	}
 
@@ -739,7 +731,7 @@ public class RestWSServletTest
 	public void noClientIsUnavailable() throws Exception
 	{
 		method("ws_read", "x");
-		pool.borrowObject("sol");
+		plugin.getClient("sol");
 
 		call("GET", "/rest_ws/sol/api");
 
@@ -1049,7 +1041,7 @@ public class RestWSServletTest
 		verify(response).setHeader("Access-Control-Allow-Origin", "https://app.example");
 		verify(response).setHeader("Access-Control-Allow-Methods", "GET, DELETE, POST, PUT, OPTIONS");
 		verify(response).setHeader("Access-Control-Allow-Headers", "content-type, servoy.nodebug, Allow");
-		assertEquals(1, pool.getNumIdle("sol:nodebug"));
+		assertSame(client, plugin.getClient("sol:nodebug"));
 	}
 
 	@Test

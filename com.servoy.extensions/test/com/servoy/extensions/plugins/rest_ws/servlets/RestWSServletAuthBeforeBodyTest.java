@@ -55,10 +55,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Stream;
 
 import org.apache.commons.fileupload2.core.DiskFileItem;
-import org.apache.commons.pool2.BaseKeyedPooledObjectFactory;
-import org.apache.commons.pool2.PooledObject;
-import org.apache.commons.pool2.impl.DefaultPooledObject;
-import org.apache.commons.pool2.impl.GenericKeyedObjectPool;
 import org.jabsorb.serializer.UnmarshallException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -77,7 +73,6 @@ import org.mozilla.javascript.Function;
 
 import com.servoy.extensions.plugins.rest_ws.RestWSClientPlugin;
 import com.servoy.extensions.plugins.rest_ws.RestWSPlugin;
-import com.servoy.extensions.plugins.rest_ws.RestWSPluginTestAccess;
 import com.servoy.extensions.plugins.rest_ws.servlets.RestWSServlet.WebServiceException;
 import com.servoy.j2db.IApplication;
 import com.servoy.j2db.IFormManager;
@@ -90,6 +85,8 @@ import com.servoy.j2db.scripting.GlobalScope;
 import com.servoy.j2db.scripting.IExecutingEnviroment;
 import com.servoy.j2db.scripting.JSMap;
 import com.servoy.j2db.scripting.ScopesScope;
+import com.servoy.j2db.server.shared.ApplicationServerRegistry;
+import com.servoy.j2db.server.shared.IApplicationServerSingleton;
 import com.servoy.j2db.server.shared.IHeadlessClient;
 import com.servoy.j2db.util.serialize.JSONSerializerWrapper;
 
@@ -128,7 +125,6 @@ public class RestWSServletAuthBeforeBodyTest
 	private ClientPluginAccessProvider access;
 	private GlobalScope scope;
 	private RecordingClientPlugin clientPlugin;
-	private GenericKeyedObjectPool<String, IHeadlessClient> pool;
 
 	private HttpServletRequest request;
 	private HttpServletResponse response;
@@ -178,6 +174,12 @@ public class RestWSServletAuthBeforeBodyTest
 	private final class CountingPlugin extends RestWSPlugin
 	{
 		int serializerRequests;
+
+		@Override
+		protected IHeadlessClient createHeadlessClient(String solutionName, String[] solOpenArgs)
+		{
+			return client;
+		}
 
 		@Override
 		public JSONSerializerWrapper getJSONSerializer()
@@ -243,6 +245,11 @@ public class RestWSServletAuthBeforeBodyTest
 	{
 		settings.setProperty("rest_ws_reload_solution_after_request", "false");
 		settings.setProperty("servoy.ng_web_client.temp.uploadir", tmp.resolve("uploads").toString());
+		// the pool is built from the settings: one client per solution, fail when exhausted
+		settings.setProperty("rest_ws_plugin_client_pool_size", "1");
+		settings.setProperty("rest_ws_plugin_client_pool_exhausted_action", "fail");
+		ApplicationServerRegistry.destroy();
+		ApplicationServerRegistry.setApplicationServerSingleton(mock(IApplicationServerSingleton.class));
 		serverAccess = mock(IServerAccess.class);
 		when(serverAccess.getSettings()).thenReturn(settings);
 		when(serverAccess.getExecutor()).thenReturn(mock(ScheduledExecutorService.class));
@@ -282,23 +289,6 @@ public class RestWSServletAuthBeforeBodyTest
 		when(engine.getScopesScope()).thenReturn(scopes);
 		when(scopes.getGlobalScope("api")).thenReturn(scope);
 
-		pool = new GenericKeyedObjectPool<>(new BaseKeyedPooledObjectFactory<String, IHeadlessClient>()
-		{
-			@Override
-			public IHeadlessClient create(String key)
-			{
-				return client;
-			}
-
-			@Override
-			public PooledObject<IHeadlessClient> wrap(IHeadlessClient value)
-			{
-				return new DefaultPooledObject<>(value);
-			}
-		});
-		pool.setMaxTotalPerKey(1);
-		pool.setBlockWhenExhausted(false);
-		RestWSPluginTestAccess.setClientPool(plugin, pool);
 
 		request = mock(HttpServletRequest.class);
 		response = mock(HttpServletResponse.class);
@@ -333,7 +323,8 @@ public class RestWSServletAuthBeforeBodyTest
 	public void tearDown()
 	{
 		servlet.destroy();
-		pool.close();
+		plugin.beforeShutdown();
+		ApplicationServerRegistry.destroy();
 	}
 
 	// --- helpers ---

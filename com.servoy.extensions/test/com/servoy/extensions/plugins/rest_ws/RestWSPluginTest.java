@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -66,6 +67,7 @@ public class RestWSPluginTest
 	private IServerAccess access;
 	private IApplicationServerSingleton server;
 	private ScheduledExecutorService executor;
+	private IHeadlessClient startedClient;
 	private RestWSPlugin plugin;
 
 	@BeforeEach
@@ -78,7 +80,14 @@ public class RestWSPluginTest
 		executor = mock(ScheduledExecutorService.class);
 		when(access.getSettings()).thenReturn(settings);
 		when(access.getExecutor()).thenReturn(executor);
-		plugin = new RestWSPlugin();
+		plugin = new RestWSPlugin()
+		{
+			@Override
+			protected IHeadlessClient createHeadlessClient(String solutionName, String[] solOpenArgs)
+			{
+				return startedClient;
+			}
+		};
 		plugin.load();
 		plugin.initialize(access);
 	}
@@ -112,27 +121,13 @@ public class RestWSPluginTest
 		return client;
 	}
 
-	/** Replace the pool by one whose factory hands out the given client, so no headless client is started. */
-	private GenericKeyedObjectPool<String, IHeadlessClient> poolWith(IHeadlessClient client) throws Exception
+	/** The pool (built from the settings: one client per solution, fail when exhausted) starts the given client instead of a headless client. */
+	private GenericKeyedObjectPool<String, IHeadlessClient> poolWith(IHeadlessClient client)
 	{
-		GenericKeyedObjectPool<String, IHeadlessClient> pool = new GenericKeyedObjectPool<>(new BaseKeyedPooledObjectFactory<String, IHeadlessClient>()
-		{
-			@Override
-			public IHeadlessClient create(String key)
-			{
-				return client;
-			}
-
-			@Override
-			public PooledObject<IHeadlessClient> wrap(IHeadlessClient value)
-			{
-				return new DefaultPooledObject<>(value);
-			}
-		});
-		pool.setMaxTotalPerKey(1);
-		pool.setBlockWhenExhausted(false);
-		plugin.clientPool = pool;
-		return pool;
+		startedClient = client;
+		settings.setProperty("rest_ws_plugin_client_pool_size", "1");
+		settings.setProperty("rest_ws_plugin_client_pool_exhausted_action", "fail");
+		return pool();
 	}
 
 	// --- plugin ---
@@ -402,7 +397,8 @@ public class RestWSPluginTest
 		verify(executor).execute(task.capture());
 		task.getValue().run();
 
-		verify(client).shutDown(true);
+		// shut down by the reopen task and again when the real pool destroys the invalidated client
+		verify(client, atLeastOnce()).shutDown(true);
 		assertEquals(0, pool.getNumIdle("sol"));
 		assertEquals(0, pool.getNumActive("sol"));
 	}

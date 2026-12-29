@@ -236,7 +236,7 @@ keep green.
   (`java.lang.reflect.Proxy`) is reflection too: use a Mockito mock; a proxy only where a Mockito
   mock cannot do it, with a comment saying why. A test of a class that lives in
   another package of the module uses a small `XxxTestAccess` class in the test folder, in the package of
-  the class (`RestWSPluginTestAccess`, `SecureXmlTestAccess`), never reflection.
+  the class (`SecureXmlTestAccess`), never reflection.
 - **How the build finds a test:** surefire hands every class to JUnit (`**/*.java` in the module pom),
   which runs the methods that carry `@Test` / `@ParameterizedTest`; the class name selects nothing.
   Do not add includes or excludes for a test. The reports carry the physical class name, so the
