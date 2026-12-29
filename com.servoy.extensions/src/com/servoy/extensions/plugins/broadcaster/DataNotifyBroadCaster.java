@@ -122,11 +122,9 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	private IBroadcastMessageConsumer messageConsumer;
 	private IServerAccess application;
 
-	// The rebuild state is package-private (not private) so that the broadcaster tests, in this package, can put the
-	// plugin in a state a fake broker cannot bring about (unloading, a rebuild in progress, the attempts used up).
-	volatile boolean unloading = false;
-	final AtomicBoolean rebuilding = new AtomicBoolean(false);
-	volatile int rebuildAttempts = 0;
+	private volatile boolean unloading = false;
+	private final AtomicBoolean rebuilding = new AtomicBoolean(false);
+	private volatile int rebuildAttempts = 0;
 
 	private String exchangeName;
 	private String routingKey;
@@ -560,7 +558,7 @@ public class DataNotifyBroadCaster implements IServerPlugin
 				}
 				try
 				{
-					Thread.sleep(REBUILD_BACKOFF_MS);
+					pauseBeforeRetry(REBUILD_BACKOFF_MS);
 				}
 				catch (InterruptedException ie)
 				{
@@ -569,6 +567,14 @@ public class DataNotifyBroadCaster implements IServerPlugin
 				}
 			}
 		}
+	}
+
+	/**
+	 * Seam: waits between two channel-rebuild attempts; tests override it so they do not wait for the real backoff.
+	 */
+	void pauseBeforeRetry(long millis) throws InterruptedException
+	{
+		Thread.sleep(millis);
 	}
 
 	/**

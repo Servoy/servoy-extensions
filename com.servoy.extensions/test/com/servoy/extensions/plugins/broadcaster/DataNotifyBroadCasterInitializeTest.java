@@ -41,6 +41,7 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.Map;
 import java.util.Properties;
 
@@ -54,6 +55,7 @@ import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.RecoverableConnection;
 import com.rabbitmq.client.RecoveryListener;
+import com.rabbitmq.client.ShutdownSignalException;
 import com.servoy.j2db.dataprocessing.BufferedDataSet;
 import com.servoy.j2db.dataprocessing.IDataSet;
 import com.servoy.j2db.plugins.IDataNotifyService;
@@ -78,6 +80,8 @@ public class DataNotifyBroadCasterInitializeTest
 	private IOException connectFailure;
 	private ConnectionFactory factory;
 	private DataNotifyBroadCaster plugin;
+	/** When set, the rebuild tasks run on this executor instead of the plugin's own pool. */
+	private ExecutorService rebuildExecutor;
 
 	@BeforeEach
 	public void setUp()
@@ -92,6 +96,18 @@ public class DataNotifyBroadCasterInitializeTest
 		connectionToHandOut = connection;
 		plugin = new DataNotifyBroadCaster()
 		{
+			@Override
+			ExecutorService createShutdownExecutor(int poolSize)
+			{
+				return rebuildExecutor != null ? rebuildExecutor : super.createShutdownExecutor(poolSize);
+			}
+
+			@Override
+			void pauseBeforeRetry(long millis)
+			{
+				// no real wait between the rebuild attempts
+			}
+
 			@Override
 			ConnectionFactory createConnectionFactory()
 			{
@@ -452,7 +468,6 @@ public class DataNotifyBroadCasterInitializeTest
 		initialize();
 		ArgumentCaptor<RecoveryListener> listeners = ArgumentCaptor.forClass(RecoveryListener.class);
 		verify(recoverable, org.mockito.Mockito.times(2)).addRecoveryListener(listeners.capture());
-		plugin.rebuildAttempts = 3;
 
 		for (RecoveryListener listener : listeners.getAllValues())
 		{
@@ -462,12 +477,46 @@ public class DataNotifyBroadCasterInitializeTest
 
 		verify(dataNotifyService).flushCachedDatabaseData("db:/crm/orders", null);
 		verify(dataNotifyService).flushCachedDatabaseData("db:/crm/customers", null);
-		// channel auto rebuild is enabled again
-		assertEquals(0, plugin.rebuildAttempts);
 
 		plugin.unload();
 		verify(recoverable).close();
 		assertFalse(channel.isOpen());
+	}
+
+	@Test
+	public void aRecoveredConnectionEnablesTheChannelRebuildAgain() throws Exception
+	{
+		RecoverableConnection recoverable = mock(RecoverableConnection.class);
+		when(Boolean.valueOf(recoverable.isOpen())).thenReturn(Boolean.TRUE);
+		FakeChannel rebuilt = new FakeChannel();
+		IOException failure = new IOException("broker down");
+		// the first channel is the one of initialize, then three rebuild attempts fail, then a rebuild succeeds
+		when(recoverable.createChannel()).thenReturn(channel).thenThrow(failure, failure, failure).thenReturn(rebuilt);
+		when(dataNotifyService.getUsedDataSources()).thenReturn(new String[0]);
+		connectionToHandOut = recoverable;
+		ExecutorService calling = mock(ExecutorService.class);
+		org.mockito.Mockito.doAnswer(inv -> {
+			((Runnable)inv.getArgument(0)).run();
+			return null;
+		}).when(calling).submit(org.mockito.ArgumentMatchers.any(Runnable.class));
+		rebuildExecutor = calling;
+		initialize();
+		ArgumentCaptor<RecoveryListener> listeners = ArgumentCaptor.forClass(RecoveryListener.class);
+		verify(recoverable, org.mockito.Mockito.times(2)).addRecoveryListener(listeners.capture());
+
+		// the three attempts are used up; the next broker close tries nothing
+		channel.fireShutdown(new ShutdownSignalException(false, false, null, "fake-channel"));
+		channel.fireShutdown(new ShutdownSignalException(false, false, null, "fake-channel"));
+		assertTrue(rebuilt.consumers.isEmpty());
+
+		for (RecoveryListener listener : listeners.getAllValues())
+		{
+			listener.handleRecoveryStarted(recoverable);
+			listener.handleRecovery(recoverable);
+		}
+		channel.fireShutdown(new ShutdownSignalException(false, false, null, "fake-channel"));
+
+		assertEquals(1, rebuilt.consumers.size());
 	}
 
 	@Test

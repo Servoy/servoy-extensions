@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.AbstractExecutorService;
@@ -62,6 +63,10 @@ import com.servoy.j2db.util.DataSourceUtils;
 public class DataNotifyBroadCasterRecoveryTest {
 	private final Properties settings = new Properties();
 	private DataNotifyBroadCaster plugin;
+	/** When set, the rebuild tasks are kept in deferredRebuilds instead of being run at once. */
+	private boolean deferRebuilds;
+	private final List<Runnable> deferredRebuilds = new ArrayList<>();
+	private final List<Long> pauses = new ArrayList<>();
 	private FakeConnection connection;
 	private FakeChannel channel;
 	private DataNotifyListener listener;
@@ -97,7 +102,18 @@ public class DataNotifyBroadCasterRecoveryTest {
 			ExecutorService createShutdownExecutor(int poolSize) {
 				// run the rebuild synchronously on the calling thread so tests are
 				// deterministic
-				return new SameThreadExecutorService();
+				return new SameThreadExecutorService() {
+					@Override
+					public void execute(Runnable command) {
+						if (deferRebuilds) deferredRebuilds.add(command);
+						else super.execute(command);
+					}
+				};
+			}
+
+			@Override
+			void pauseBeforeRetry(long millis) {
+				pauses.add(Long.valueOf(millis));
 			}
 		};
 		settings.setProperty("amqpbroadcaster.hostname", "rabbit.example");
@@ -149,11 +165,8 @@ public class DataNotifyBroadCasterRecoveryTest {
 	@Test
 	public void failedListDrainsInOrderOnChannelRecovery() throws Exception {
 		// close the channel first so publishes queue into the failedList
-		channel.fireShutdown(shutdown(false)); // this would try to rebuild - give it no channel yet
-		// the above rebuild failed (no enqueued channel); reset attempts so the real
-		// rebuild can run
-		plugin.rebuildAttempts = 0;
-		setRebuildingFalse();
+		// the channel is closed without a shutdown signal, so no rebuild starts yet
+		channel.close();
 
 		// holder channel is now closed; queue three ordered notifies
 		listener.notifyDataChange("srv", "t", dataset(1), 1, null, null);
@@ -220,7 +233,9 @@ public class DataNotifyBroadCasterRecoveryTest {
 	public void channelCloseWhileUnloadingDoesNotRebuild() throws Exception {
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
-		plugin.unloading = true;
+		plugin.unload();
+		// unload closed the fake connection too; keep it open so that only the unloading plugin can stop the rebuild
+		connection.setOpen(true);
 
 		channel.fireShutdown(shutdown(false));
 
@@ -233,16 +248,17 @@ public class DataNotifyBroadCasterRecoveryTest {
 
 	@Test
 	public void overlappingShutdownsRebuildOnlyOnce() throws Exception {
-		// mark a rebuild as already in progress; a shutdown signal must then be ignored
-		plugin.rebuilding.set(true);
-
+		// the first rebuild is queued but has not run yet: it is in progress, so the second signal must be ignored
+		deferRebuilds = true;
 		FakeChannel rebuilt = new FakeChannel();
 		connection.enqueueChannel(rebuilt);
 
 		channel.fireShutdown(shutdown(false));
+		channel.fireShutdown(shutdown(false));
 
-		assertEquals(0, connection.createChannelCount,
-				"a shutdown while a rebuild is already in progress must not start another");
+		assertEquals(1, deferredRebuilds.size(), "a shutdown while a rebuild is already in progress must not start another");
+		deferredRebuilds.get(0).run();
+		assertEquals(1, connection.createChannelCount);
 	}
 
 	@Test
@@ -250,14 +266,12 @@ public class DataNotifyBroadCasterRecoveryTest {
 		// every createChannel fails; rebuildChannel must try exactly
 		// MAX_REBUILD_ATTEMPTS and then give up
 		connection.failCreateChannelTimes = 100;
-		// avoid the 2s backoff dominating the test: null the backoff by shortening via
-		// reflection is not possible
-		// (it is a constant), so accept the bounded 3 attempts with 2 sleeps (~4s) -
-		// still bounded, never a tight loop.
 		rebuildNow();
 
 		assertEquals(3, connection.createChannelCount,
 				"rebuild must stop after MAX_REBUILD_ATTEMPTS (3) failures, not loop forever");
+		assertEquals(List.of(2000L), pauses.subList(0, 1), "a backoff is used between two attempts, never a tight loop");
+		assertEquals(2, pauses.size(), "no pause after the last attempt");
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -378,9 +392,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 
 		// close the channel, queue several oversized row notifies, then rebuild and
 		// drain
-		channel.fireShutdown(shutdown(false));
-		plugin.rebuildAttempts = 0;
-		setRebuildingFalse();
+		channel.close();
 
 		Object[] big = new Object[] { new byte[16384] };
 		for (int i = 0; i < 5; i++)
@@ -411,9 +423,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	@Test
 	public void transientPublishFailureOnDrainReQueuesWithoutReentering() throws Exception {
 		// close, queue two small notifies
-		channel.fireShutdown(shutdown(false));
-		plugin.rebuildAttempts = 0;
-		setRebuildingFalse();
+		channel.close();
 
 		listener.notifyDataChange("srv", "tab", dataset(1), 1, new Object[] { "a" }, null);
 		listener.notifyDataChange("srv", "tab", dataset(2), 1, new Object[] { "b" }, null);
@@ -458,10 +468,6 @@ public class DataNotifyBroadCasterRecoveryTest {
 		return listener.failedList.size();
 	}
 
-	private void setRebuildingFalse() {
-		plugin.rebuilding.set(false);
-	}
-
 	private static com.servoy.j2db.dataprocessing.IDataSet dataset(int pk) {
 		return new com.servoy.j2db.dataprocessing.BufferedDataSet(new String[] { "pk" },
 				java.util.Collections.singletonList(new Object[] { Integer.valueOf(pk) }));
@@ -485,7 +491,7 @@ public class DataNotifyBroadCasterRecoveryTest {
 	 * An ExecutorService that runs submitted tasks on the calling thread, so the
 	 * rebuild is synchronous.
 	 */
-	private static final class SameThreadExecutorService extends AbstractExecutorService {
+	private static class SameThreadExecutorService extends AbstractExecutorService {
 		private volatile boolean shutdown = false;
 
 		@Override
