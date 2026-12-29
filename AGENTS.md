@@ -148,11 +148,36 @@ editor, JDT model and undo history). This is a hard rule.
   `applyTextEdits` or `deleteLinesInFile` instead of the generic `edit` tool.
 - **File / Class Searching:** `tools["eclipse-ide"].fileSearch`, `fileSearchRegExp`,
   `searchTypes`, `searchMethods` instead of generic `grep`/`glob` for Java facts.
-- **Git Operations:** `tools["eclipse-git"]` (`gitStatus`, `gitDiff`, `gitCommit`, …) instead of
-  shell `git` where practical.
+- **Git Operations:** `tools["eclipse-git"]` (`gitStatus`, `gitDiff`, `gitAdd`, `gitRemove` (stage a
+  deletion), `gitCommit`, …) instead of shell `git` where practical.
 - **Testing:** `tools["eclipse-ide"].runJUnitTests` (discover with `findTestClasses`) over shell
   test commands. (The main module's `mvn` build is heavy and, see §3, often not resolvable
-  locally.)
+  locally.) `listTestRuns` and `getTestRunResults` (`runId` or `file`) re-read the results of
+  earlier runs without re-running. `findTestNGTests`/`runTestNGTests` exist but this repo uses
+  JUnit 6 only.
+- **Edit safety parameters (`eclipse-coder`):** `replaceString`, `applyPatch`, `applyTextEdits`,
+  `insertIntoFile`, `deleteLinesInFile`, `replaceFileContent` and `normalizeLineDelimiters` accept
+  `preview` (show the result without writing it) and `expectedModificationStamp` (the edit is
+  rejected if the file changed since you read it, so it will not overwrite a concurrent edit by the
+  user or another tool). `applyPatch` also accepts `showDialog`. When `oldString` of `replaceString`
+  occurs more than once, narrow it with `startLine`/`endLine` or pick a match with
+  `occurrence`/`occurrenceIndex`.
+- **Editor / project state:** `getCurrentlyOpenedFile`, `getEditorSelection`, `openFile` (open a file
+  at a line/column), `listProjects`, `openProject`, `closeProject`, `deleteProject` (destructive:
+  ask first).
+
+### Build, problems and logs (`eclipse-ide`)
+
+- **Build:** `buildWorkspace` (`buildKind`, optional `refreshBeforeBuild`) builds the workspace and
+  reports problems; `cleanProjects` cleans and rebuilds the named projects.
+- **Only the new problems:** call `markProblems` before your change, then `getCompilationErrors`
+  with `sinceMark: true` to see just the problems introduced since the mark.
+- **Eclipse error log:** `getErrorLogStatus`, `markErrorLog` then `getErrorLog` with
+  `sinceMark: true` (`severity`, `includeStack` filter), `clearErrorLog`. Mark before launching or
+  testing, then read the log to catch exceptions the Developer logged.
+- **Console:** `getConsoleOutput` (`consoleName`, `maxLines`, `includeAllConsoles`) reads console
+  output of launched applications and Maven builds.
+- **Export:** `exportJar` (`projectNames`, `outputPath`) exports projects to a jar.
 
 The repo root itself is an Eclipse project (**`servoy-extensions`**, a plain project with no
 Java nature — it just holds the reactor `pom.xml`, `Jenkinsfile`, this file, `docs/`,
@@ -171,7 +196,8 @@ project; when in doubt, use `eclipse-coder`.
 After any code change via the Eclipse MCP tools, run a self-verification loop:
 
 1. **Check for errors:** `tools["eclipse-ide"].getCompilationErrors(...)` scoped to the touched
-   project(s).
+   project(s). Pair it with an earlier `markProblems` and `sinceMark: true` to isolate your own
+   errors.
 2. **Review quick fixes** on any reported marker.
 3. **Apply quick fixes** that are safe via `tools["eclipse-ide"].executeQuickFix` (`markerId` +
    `proposalIndex`).
