@@ -100,6 +100,9 @@ public class RestWSServletTest
 
 	private IHeadlessClient client;
 	private ClientPluginAccessProvider access;
+	private IApplication application;
+	private IPluginManager pluginManager;
+	private ScheduledExecutorService executor;
 	private GlobalScope scope;
 	private RestWSClientPlugin clientPlugin;
 	private final Map<String, String> userProperties = new HashMap<>();
@@ -122,19 +125,20 @@ public class RestWSServletTest
 		settings.setProperty("servoy.ng_web_client.temp.uploadir", tmp.resolve("uploads").toString());
 		serverAccess = mock(IServerAccess.class);
 		when(serverAccess.getSettings()).thenReturn(settings);
-		when(serverAccess.getExecutor()).thenReturn(mock(ScheduledExecutorService.class));
+		executor = mock(ScheduledExecutorService.class);
+		when(serverAccess.getExecutor()).thenReturn(executor);
 		plugin = new RestWSPlugin();
 		plugin.initialize(serverAccess);
 		servlet = new RestWSServlet("rest_ws", plugin);
 
 		client = mock(IHeadlessClient.class);
 		access = mock(ClientPluginAccessProvider.class);
-		IApplication application = mock(IApplication.class);
+		application = mock(IApplication.class);
 		IExecutingEnviroment engine = mock(IExecutingEnviroment.class);
 		ScopesScope scopes = mock(ScopesScope.class);
 		scope = mock(GlobalScope.class);
 		IFormManager formManager = mock(IFormManager.class);
-		IPluginManager pluginManager = mock(IPluginManager.class);
+		pluginManager = mock(IPluginManager.class);
 		clientPlugin = new RestWSClientPlugin();
 		Solution solution = mock(Solution.class);
 
@@ -385,7 +389,7 @@ public class RestWSServletTest
 	@Test
 	public void aNotLoadedSolutionIsUnavailable() throws Exception
 	{
-		when(access.getApplication().getSolution()).thenReturn(null);
+		when(application.getSolution()).thenReturn(null);
 
 		call("GET", "/rest_ws/sol/api/1");
 
@@ -728,7 +732,7 @@ public class RestWSServletTest
 		verify(response).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 		// not a user script exception: the client goes back through the (mocked) reload executor
 		assertEquals(0, pool.getNumIdle("sol"));
-		verify(serverAccess.getExecutor()).execute(any());
+		verify(executor).execute(any());
 	}
 
 	@Test
@@ -767,7 +771,7 @@ public class RestWSServletTest
 	public void withoutTheClientPluginTheRequestStillRuns() throws Exception
 	{
 		method("ws_read", "x");
-		when(access.getPluginManager().getPlugin(IClientPlugin.class, "rest_ws")).thenReturn(null);
+		when(pluginManager.getPlugin(IClientPlugin.class, "rest_ws")).thenReturn(null);
 
 		userProperties.put("lang", "nl");
 
