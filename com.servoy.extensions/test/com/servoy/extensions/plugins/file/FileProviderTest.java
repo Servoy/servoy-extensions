@@ -40,6 +40,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
 import com.servoy.j2db.plugins.IUploadData;
@@ -864,14 +865,35 @@ public class FileProviderTest
 		assertFalse(provider.js_appendToTXTFile((JSFile)null, "x"));
 	}
 
-	@Test
-	public void desktopFolderIsUnderTheUserHome()
+	/** Runs the task with user.home pointing to the given folder, the real value is restored afterwards. */
+	private static void withUserHome(Path home, Runnable task)
 	{
-		JSFile desktop = provider.js_getDesktopFolder();
-		File expected = new File(System.getProperty("user.home"), "Desktop");
+		String previous = System.getProperty("user.home");
+		System.setProperty("user.home", home.toString());
+		try
+		{
+			task.run();
+		}
+		finally
+		{
+			System.setProperty("user.home", previous);
+		}
+	}
 
-		if (expected.isDirectory()) assertEquals(expected, desktop.getFile());
-		else assertNull(desktop);
+	@Test
+	@ResourceLock("java.lang.System.properties")
+	public void desktopFolderIsTheDesktopFolderOfTheUserHome() throws Exception
+	{
+		Files.createDirectory(tempDir.resolve("Desktop"));
+
+		withUserHome(tempDir, () -> assertEquals(tempDir.resolve("Desktop").toFile(), provider.js_getDesktopFolder().getFile()));
+	}
+
+	@Test
+	@ResourceLock("java.lang.System.properties")
+	public void withoutADesktopFolderThereIsNoDesktop()
+	{
+		withUserHome(tempDir, () -> assertNull(provider.js_getDesktopFolder()));
 	}
 
 	// --- remote (server) files through a mocked file service ---

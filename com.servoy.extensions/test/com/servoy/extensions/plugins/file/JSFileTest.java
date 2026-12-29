@@ -199,7 +199,7 @@ public class JSFileTest
 	@Test
 	public void listFilesWithoutResultFromTheAbstractFileReturnsNull()
 	{
-		// AbstractFile.listFiles() returns null (e.g. an upload) - JSFile then returns its (uninitialised) EMPTY array
+		// AbstractFile.listFiles() returns null (e.g. an upload) - JSFile then returns null as well
 		JSFile upload = new JSFile(mock(IUploadData.class), null);
 		assertNull(upload.js_listFiles());
 	}

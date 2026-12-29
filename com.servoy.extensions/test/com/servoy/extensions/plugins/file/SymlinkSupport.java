@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
@@ -40,8 +39,8 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  * directory junction (<code>mklink /J</code>, needs no privilege) instead. File links, dangling links and links with a relative or '..' target can
  * only be symbolic links, they are created with {@link #symlink(Path, Path)}.
  * <p>
- * When a link can't be created at all on this machine the test is skipped (the only use of Assumptions), unless the system property
- * {@value #REQUIRED_PROPERTY} is <code>true</code> (CI): then it is a failure, so a CI that can't create links does not report green with skipped tests.
+ * When a link can't be created at all on this machine the test fails with the reason (there is no skip): a machine that can't create links must not
+ * report green for tests that never ran.
  * <p>
  * Test classes that create junctions must be annotated with <code>@ExtendWith(SymlinkSupport.JunctionCleanup.class)</code>: a junction is not reported
  * as a symbolic link by NIO and a recursive delete (the @TempDir cleanup) would follow it, so every junction is removed (the link itself, never its
@@ -54,9 +53,6 @@ final class SymlinkSupport
 
 	/** the content of the marker file in the outside area */
 	static final String SECRET = "secret";
-
-	/** system property: when true, links that can't be created are a failure instead of a skipped test (set it on CI) */
-	static final String REQUIRED_PROPERTY = "svy.symlinks.required";
 
 	private static final List<Path> JUNCTIONS = new ArrayList<>();
 
@@ -140,20 +136,15 @@ final class SymlinkSupport
 		}
 	}
 
-	/** skips the test (or fails it when {@value #REQUIRED_PROPERTY} is true) */
+	/** fails the test: this machine can't create the link */
 	private static Path cannotCreate(String what, Throwable cause)
 	{
-		String message = what + " on this machine: " + cause;
-		if (Boolean.getBoolean(REQUIRED_PROPERTY))
-		{
-			return Assertions.fail(message + " (" + REQUIRED_PROPERTY + "=true)");
-		}
-		return Assumptions.abort(message);
+		return Assertions.fail(what + " on this machine: " + cause);
 	}
 
 	/**
-	 * Creates a symbolic link (to a file, a directory, a dangling or a relative target), or aborts (skips) the test when this machine can't create
-	 * symbolic links (fails instead when {@value #REQUIRED_PROPERTY} is true). Directory links should use {@link #directoryLink(Path, Path)}.
+	 * Creates a symbolic link (to a file, a directory, a dangling or a relative target), or fails the test when this machine can't create
+	 * symbolic links. Directory links should use {@link #directoryLink(Path, Path)}.
 	 *
 	 * @return the link
 	 */
@@ -171,8 +162,7 @@ final class SymlinkSupport
 
 	/**
 	 * Creates a link to an existing DIRECTORY: a symbolic link, or, on Windows when symbolic links can't be created (no privilege), a directory
-	 * junction (<code>cmd /c mklink /J</code>, absolute target). Aborts (skips) the test when neither works (fails instead when {@value #REQUIRED_PROPERTY}
-	 * is true). A junction is registered and removed by {@link JunctionCleanup}.
+	 * junction (<code>cmd /c mklink /J</code>, absolute target). Fails the test when neither works. A junction is registered and removed by {@link JunctionCleanup}.
 	 *
 	 * @return the link
 	 */
