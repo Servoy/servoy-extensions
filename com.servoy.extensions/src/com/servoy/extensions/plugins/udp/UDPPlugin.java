@@ -36,8 +36,7 @@ public class UDPPlugin implements IClientPlugin, IIconProvider
 
 	private IClientPluginAccess access;
 	private UDPProvider impl;
-	// package-private (not private) so that UDPProviderTest, in this package, can read the open sockets
-	final List<UDPSocket> sockets = new ArrayList<>();
+	private final List<UDPSocket> sockets = new ArrayList<>();
 
 	/*
 	 * @see IPlugin#load()

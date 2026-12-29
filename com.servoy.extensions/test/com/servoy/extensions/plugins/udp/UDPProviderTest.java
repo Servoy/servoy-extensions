@@ -77,11 +77,6 @@ public class UDPProviderTest
 		if (receiver != null) receiver.close();
 	}
 
-	private List<UDPSocket> sockets()
-	{
-		return plugin.sockets;
-	}
-
 	private byte[] receive() throws Exception
 	{
 		DatagramPacket dp = new DatagramPacket(new byte[100], 100);
@@ -111,15 +106,30 @@ public class UDPProviderTest
 	// --- sockets ---
 
 	@Test
-	public void aCreatedSocketIsRegisteredUntilClosed() throws Exception
+	public void aCreatedSocketIsClosedWhenThePluginUnloads() throws Exception
 	{
 		UDPSocket socket = provider.createSocket(0, LOOPBACK);
+		JSPacket packet = provider.js_createNewPacket();
+		packet.js_writeUTF("x");
+		int port = receiver().getLocalPort();
+		assertTrue(socket.sendPacket("127.0.0.1", packet, port));
 
-		assertEquals(List.of(socket), sockets());
+		plugin.unload();
+
+		assertFalse(socket.sendPacket("127.0.0.1", packet, port));
+	}
+
+	@Test
+	public void aClosedSocketIsNotClosedAgainWhenThePluginUnloads() throws Exception
+	{
+		DatagramSocket datagramSocket = mock(DatagramSocket.class);
+		UDPSocket socket = new UDPSocket(datagramSocket, plugin);
+		plugin.registerSocket(socket);
 
 		socket.close();
+		plugin.unload();
 
-		assertTrue(sockets().isEmpty());
+		verify(datagramSocket, times(1)).close();
 	}
 
 	@Test
