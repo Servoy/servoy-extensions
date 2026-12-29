@@ -309,19 +309,8 @@ public class AmortizationCalculationTest
 		assertEquals(2500, c.js_getRestBalance(), CENT);
 	}
 
-	@Test
-	@org.junit.jupiter.api.Disabled("bug: with NUMBER_UNLIMITED expandEventList never moves to the next date (only when number > 0), "
-		+ "so the loop adds the first date until the heap is full")
-	public void unlimitedPaymentsStopAtTheLastDate()
-	{
-		AmortizationCalculation c = new AmortizationCalculation();
-		c.js_addPayment(100, date(2005, 1, 15), date(2005, 4, 15), PERIOD_MONTHLY);
-
-		c.js_calculateAmortizationSchedule();
-
-		assertEquals(4, c.getAmortizationSchedule().getRowCount());
-		assertEquals(date(2005, 4, 15), row(c.getAmortizationSchedule(), 3)[1]);
-	}
+	// Known bug, not testable: with NUMBER_UNLIMITED expandEventList never moves to the next date (only when number > 0), so the
+	// loop adds the first date until the heap is full. A test would end in an OutOfMemoryError, so there is none.
 
 	@Test
 	public void aLoanRowShowsTheBalanceAsPrincipal()
