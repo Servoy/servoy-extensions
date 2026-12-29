@@ -67,6 +67,9 @@ import com.servoy.j2db.dataprocessing.ValueFactory;
  * class that could be sent (it is in package com.servoy.j2db.dataprocessing, or reachable through the declared field types
  * of the message classes) must be on the exact allow list or in {@link #NOT_SENT} (with a reason). There is no third state.
  * <p>
+ * Reflection is used on purpose and read only (no setAccessible, nothing is invoked): the only way to know every Serializable class of the
+ * package and every field type reachable from the message classes is to scan and inspect them, there is no public API that lists them.
+ * <p>
  * Algorithm (reflective, no runtime capture): (1) every class of package com.servoy.j2db.dataprocessing (nested classes
  * included, found by scanning the code source of BufferedDataSet, directory or jar); (2) the field type graph from NotifyData,
  * BroadcastMessage, BufferedDataSet, DataSetWithIndex, BroadcastFilter and the Serializable nested classes of ValueFactory
