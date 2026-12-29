@@ -134,7 +134,7 @@ public class HeadlessServerPlugin implements IHeadlessServer, IServerPlugin
 	}
 
 	/**
-	 * Creates the headless client that opens the solution (package-private so a test can provide its own client).
+	 * Seam: creates the headless client that opens the solution, so a test can provide its own client.
 	 */
 	IHeadlessClient createHeadlessClient(String solutionname, String username, String password, Object[] solutionOpenMethodArgs) throws Exception
 	{

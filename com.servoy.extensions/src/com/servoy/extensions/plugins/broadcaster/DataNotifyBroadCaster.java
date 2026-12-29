@@ -354,8 +354,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	}
 
 	/**
-	 * Creates the RabbitMQ connection factory (package-private so a test can hand out a fake connection instead of
-	 * connecting to a broker).
+	 * Seam: creates the RabbitMQ connection factory, so a test can hand out a fake connection instead of
+	 * connecting to a broker.
 	 */
 	ConnectionFactory createConnectionFactory()
 	{
@@ -363,8 +363,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 	}
 
 	/**
-	 * Creates the executor that processes the connection/channel shutdown signals and runs the channel rebuild
-	 * (package-private so a test can run the rebuild on the calling thread).
+	 * Seam: creates the executor that processes the connection/channel shutdown signals and runs the channel rebuild,
+	 * so a test can run the rebuild on the calling thread.
 	 */
 	ExecutorService createShutdownExecutor(int poolSize)
 	{

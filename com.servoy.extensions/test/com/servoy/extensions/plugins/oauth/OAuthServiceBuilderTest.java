@@ -222,7 +222,7 @@ public class OAuthServiceBuilderTest
 	{
 		FakeHttpClient http = new FakeHttpClient();
 
-		String url = decode(builder().httpClientForTest(http).refreshToken("old-refresh").withClientCredentials().getUsedAuthorizationURL(OAuthProviders.GITHUB));
+		String url = decode(builder().withHttpClient(http).refreshToken("old-refresh").withClientCredentials().getUsedAuthorizationURL(OAuthProviders.GITHUB));
 
 		assertTrue(url.startsWith("https://github.com/login/oauth/authorize"), url);
 		assertTrue(http.requests.isEmpty(), "no token request may be sent");

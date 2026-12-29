@@ -315,6 +315,9 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		return awaitResult(future, maxWaitMillis());
 	}
 
+	/**
+	 * Seam: the upper bound of the wait for a response, so a test can use a short one instead of the configured timeouts.
+	 */
 	long maxWaitMillis()
 	{
 		long maxMillis = MAX_WAIT_SECONDS * 1000;
@@ -328,6 +331,9 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		return maxMillis;
 	}
 
+	/**
+	 * Seam: waits for the future at most the given time, so a test can use a short bound.
+	 */
 	FileOrTextHttpResponse awaitResult(Future<FileOrTextHttpResponse> future, long maxMillis)
 		throws InterruptedException, ExecutionException, CancellationException
 	{

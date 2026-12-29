@@ -69,7 +69,7 @@ public class OAuthServiceBuilderFlowTest
 	{
 		// the http client of scribejava is reached through the builder of the plugin; inject the fake transport
 		OAuthServiceBuilder builder = client.provider.serviceBuilder("client-id").clientSecret("secret").callback(OAuthTestSupport.callback(), 0);
-		builder.httpClientForTest(http);
+		builder.withHttpClient(http);
 		return builder;
 	}
 

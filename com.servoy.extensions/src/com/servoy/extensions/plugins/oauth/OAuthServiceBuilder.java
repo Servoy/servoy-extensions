@@ -441,9 +441,9 @@ public class OAuthServiceBuilder implements IScriptable, IJavaScriptType
 	}
 
 	/**
-	 * Test seam: the http transport scribejava uses for the token requests, so unit tests do not need a network.
+	 * Seam: the http transport scribejava uses for the token requests, so a test does not need a network.
 	 */
-	OAuthServiceBuilder httpClientForTest(com.github.scribejava.core.httpclient.HttpClient httpClient)
+	OAuthServiceBuilder withHttpClient(com.github.scribejava.core.httpclient.HttpClient httpClient)
 	{
 		builder.httpClient(httpClient);
 		return this;

@@ -93,7 +93,7 @@ public class HeadlessClientPlugin implements IClientPlugin, IIconProvider
 	}
 
 	/**
-	 * Runs the task on a new (named) thread (package-private so a test can run it on the calling thread).
+	 * Seam: runs the task on a new (named) thread, so a test can run it on the calling thread.
 	 */
 	void runInBackground(Runnable task, String threadName)
 	{
