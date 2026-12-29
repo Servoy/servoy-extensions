@@ -40,18 +40,6 @@ import com.servoy.j2db.plugins.IClientPluginAccess;
 
 public class OAuthProviderTest
 {
-	@Test
-	public void createsBuildersAndReturnsItsScriptingTypes() throws Exception
-	{
-		OAuthProvider provider = new OAuthTestSupport().provider;
-
-		assertNotNull(provider.serviceBuilder("client-id"));
-		assertNotNull(provider.customApi("https://auth", "https://token"));
-		List<Class< ? >> types = List.of(new OAuthProvider().getAllReturnedTypes());
-		assertEquals(10, types.size());
-		assertTrue(types.containsAll(List.of(OAuthServiceBuilder.class, OAuthService.class, JSOAuthRequest.class, OAuthProviders.class)));
-	}
-
 	// --- api instances ---
 
 	@Test

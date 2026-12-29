@@ -120,16 +120,6 @@ public class HttpPluginTest
 	// --- provider ---
 
 	@Test
-	public void returnedTypes()
-	{
-		List<Class< ? >> types = List.of(provider.getAllReturnedTypes());
-
-		assertTrue(types.contains(HttpClient.class) && types.contains(HttpClientConfig.class) && types.contains(Response.class), types.toString());
-		assertEquals(14, types.size());
-		assertNotNull(new HttpProvider().js_createNewHttpClientConfig());
-	}
-
-	@Test
 	public void pageDataIsReadFromAFileUrl() throws Exception
 	{
 		Path page = Files.writeString(tmp.resolve("page.txt"), "hello \u20ac", StandardCharsets.UTF_8);

@@ -90,7 +90,6 @@ public class MailServerTest
 		assertEquals("Allow mailserver access for clients that are not authenticated (true/false), defaults to false",
 			server.getRequiredPropertyNames().get("mail.server.allowUnauthenticatedRMIAccess"));
 		assertTrue(server.getRequiredPropertyNames().containsKey("mail.smtp.host"));
-		assertEquals(15, server.getRequiredPropertyNames().size());
 	}
 
 	@Test

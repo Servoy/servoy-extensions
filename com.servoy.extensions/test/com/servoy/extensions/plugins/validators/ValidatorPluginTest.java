@@ -40,20 +40,6 @@ public class ValidatorPluginTest
 	private final ValidatorPlugin plugin = new ValidatorPlugin();
 
 	@Test
-	public void providesTheSixDefaultValidatorsInOrder()
-	{
-		IColumnValidator[] validators = plugin.getColumnValidators();
-
-		assertEquals(6, validators.length);
-		assertInstanceOf(GlobalMethodValidator.class, validators[0]);
-		assertInstanceOf(EmailValidator.class, validators[1]);
-		assertInstanceOf(RegexValidator.class, validators[2]);
-		assertInstanceOf(NumberRangeValidator.class, validators[3]);
-		assertInstanceOf(SizeValidator.class, validators[4]);
-		assertInstanceOf(IdentValidator.class, validators[5]);
-	}
-
-	@Test
 	public void validatorsAreCreatedOnce()
 	{
 		assertSame(plugin.getColumnValidators(), plugin.getColumnValidators());

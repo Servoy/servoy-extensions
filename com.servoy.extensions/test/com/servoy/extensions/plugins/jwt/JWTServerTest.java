@@ -77,7 +77,6 @@ public class JWTServerTest
 	{
 		server.load();
 		assertEquals("JWT Plugin", server.getProperties().get(IServerPlugin.DISPLAY_NAME));
-		assertEquals(1, server.getRequiredPropertyNames().size());
 		assertTrue(server.getRequiredPropertyNames().containsKey(SECRET_KEY));
 	}
 

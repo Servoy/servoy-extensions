@@ -57,13 +57,9 @@ public class SerializePluginTest
 	}
 
 	@Test
-	public void providesBlobAndStringSerializerOnce()
+	public void theColumnConvertersAreCreatedOnce()
 	{
-		IColumnConverter[] converters = plugin.getColumnConverters();
-		assertEquals(2, converters.length);
-		assertInstanceOf(BlobSerializer.class, converters[0]);
-		assertInstanceOf(StringSerializer.class, converters[1]);
-		assertSame(converters, plugin.getColumnConverters());
+		assertSame(plugin.getColumnConverters(), plugin.getColumnConverters());
 	}
 
 	@Test

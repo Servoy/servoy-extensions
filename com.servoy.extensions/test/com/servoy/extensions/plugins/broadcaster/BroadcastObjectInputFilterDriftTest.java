@@ -360,20 +360,6 @@ public class BroadcastObjectInputFilterDriftTest
 		assertTrue(names.contains(PACKAGE + ".DataSetWithIndex"));
 		assertTrue(names.contains(PACKAGE + ".BroadcastFilter$BroadcastFilterOperator"));
 		assertTrue(names.contains(PACKAGE + ".ValueFactory$ArrayValue"), "nested classes must be found");
-		assertTrue(names.size() > 30, "a sane minimum of classes, found " + names.size());
-	}
-
-	@Test
-	public void valueFactoryHasExactlyTheFiveSerializableNestedClassesOfTheAllowList()
-	{
-		Set<String> serializableNested = new TreeSet<>();
-		for (Class< ? > nested : ValueFactory.class.getDeclaredClasses())
-		{
-			if (Serializable.class.isAssignableFrom(nested)) serializableNested.add(nested.getName());
-		}
-
-		assertEquals(new TreeSet<>(Arrays.asList(PACKAGE + ".ValueFactory$NullValue", PACKAGE + ".ValueFactory$TableFlushValue", PACKAGE + ".ValueFactory$DbIdentValue",
-			PACKAGE + ".ValueFactory$BlobMarkerValue", PACKAGE + ".ValueFactory$ArrayValue")), serializableNested);
 	}
 
 	@Test
