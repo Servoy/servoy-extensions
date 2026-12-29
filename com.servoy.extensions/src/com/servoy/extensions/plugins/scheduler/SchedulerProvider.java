@@ -70,8 +70,7 @@ import com.servoy.j2db.util.Debug;
 public class SchedulerProvider implements IScriptable
 {
 	private static Object schedulerLock = new Object();
-	// package-private (not private) so that SchedulerProviderTest, in this package, can read the scheduler
-	static Scheduler scheduler;
+	private static Scheduler scheduler;
 	private final SchedulerPlugin plugin;
 
 	private String lastRunned;

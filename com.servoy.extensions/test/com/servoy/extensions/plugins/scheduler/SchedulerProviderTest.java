@@ -44,6 +44,7 @@ import org.quartz.JobDetail;
 import org.quartz.Scheduler;
 import org.quartz.SimpleTrigger;
 import org.quartz.Trigger;
+import org.quartz.impl.SchedulerRepository;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
 import com.servoy.j2db.plugins.IServerAccess;
@@ -90,9 +91,10 @@ public class SchedulerProviderTest
 		return f;
 	}
 
-	private static Scheduler scheduler()
+	/** The running scheduler, as Quartz registers it under the instance name of quartz.properties; null once it is shut down. */
+	private static Scheduler scheduler() throws Exception
 	{
-		return SchedulerProvider.scheduler;
+		return SchedulerRepository.getInstance().lookup("scheduler");
 	}
 
 	private static Trigger trigger(String job, String client) throws Exception
