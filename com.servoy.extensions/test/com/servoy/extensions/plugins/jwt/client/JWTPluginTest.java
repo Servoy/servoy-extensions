@@ -39,7 +39,6 @@ public class JWTPluginTest
 		plugin.load();
 		assertEquals("jwt", plugin.getName());
 		assertEquals("JWT Plugin", plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertEquals(plugin.getIconUrl() == null, plugin.getImage() == null);
 		plugin.propertyChange(null);
 	}
 

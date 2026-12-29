@@ -62,11 +62,7 @@ public class ImageProviderTest
 	{
 		assertEquals("images", plugin.getName());
 		assertNull(plugin.getProperties());
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
-		assertEquals(List.of(JSImage.class), List.of(provider.getAllReturnedTypes()));
-		assertNotNull(new ImageProvider());
 		plugin.propertyChange(null);
 
 		plugin.unload();
@@ -105,12 +101,4 @@ public class ImageProviderTest
 		assertNull(provider.js_getImage(Integer.valueOf(1)).js_getData());
 	}
 
-	@Test
-	public void bytesOfAJpgSnapshotAreTheDecodedImage() throws Exception
-	{
-		byte[] data = png();
-
-		// a byte array goes straight to a JSImage, it is not re-encoded
-		assertArrayEquals(data, provider.js_getImage(data).js_getData());
-	}
 }

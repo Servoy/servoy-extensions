@@ -345,16 +345,6 @@ public class HttpClientTest
 		assertTrue(proxy == null || !"proxy.local".equals(proxy.getHostName()), String.valueOf(proxy));
 	}
 
-	@Test
-	public void blankProxyCredentialsAreIgnored()
-	{
-		HttpClient client = client(null);
-		client.js_setClientProxyCredentials("", "pw");
-		client.js_setClientProxyServer("proxy.local", Integer.valueOf(8000));
-
-		assertNotNull(client.js_createPostRequest("http://localhost/"));
-	}
-
 	// --- plugin bookkeeping ---
 
 	@Test

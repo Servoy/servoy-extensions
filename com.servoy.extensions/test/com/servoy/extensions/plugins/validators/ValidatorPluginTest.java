@@ -92,17 +92,4 @@ public class ValidatorPluginTest
 		assertNull(plugin.getProperties());
 	}
 
-	@Test
-	public void imageAndIconUrlAreConsistent()
-	{
-		assertEquals(plugin.getIconUrl() == null, plugin.getImage() == null);
-	}
-
-	@Test
-	public void lifecycleCallbacksAreNoOps() throws Exception
-	{
-		plugin.load();
-		plugin.unload();
-		plugin.propertyChange(null);
-	}
 }

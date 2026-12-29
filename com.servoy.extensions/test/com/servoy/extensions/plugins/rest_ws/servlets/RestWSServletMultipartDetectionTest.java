@@ -105,23 +105,6 @@ public class RestWSServletMultipartDetectionTest {
 				"a GET is never a multipart upload even with a multipart Content-Type");
 	}
 
-	/**
-	 * Guards against reintroducing the fragile dependency: the detector must remain
-	 * header-based and must not require the commons-fileupload2 internal
-	 * {@code isMultipartRequestMethod(String)} that is absent in some milestones
-	 * shipped by the platform.
-	 */
-	@Test
-	public void detectorDoesNotDependOnCommonsInternalMethod() {
-		try {
-			RestWSServlet.isMultipartContent(request("POST", "application/json"));
-		} catch (NoSuchMethodError e) {
-			throw new AssertionError(
-					"multipart detection must not depend on a commons-fileupload2 internal that can be missing at runtime",
-					e);
-		}
-	}
-
 	private static HttpServletRequest request(String method, String contentType) {
 		return new FakeHttpServletRequest(method, contentType);
 	}

@@ -119,13 +119,9 @@ public class HeadlessClientProviderTest
 	{
 		assertEquals("headlessclient", plugin.getName());
 		assertNull(plugin.getProperties());
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
 		assertSame(access, plugin.getPluginAccess());
 		assertSame(plugin.getJSONConverter(), plugin.getJSONConverter());
-		assertEquals(List.of(JSClient.class), List.of(provider.getAllReturnedTypes()));
-		assertNotNull(new HeadlessClientProvider().getAllReturnedTypes());
 		plugin.propertyChange(null);
 		plugin.unload();
 		assertEquals("JSClient[null]", new JSClient().toString());

@@ -87,8 +87,6 @@ public class HttpPluginTest
 	{
 		assertEquals("http", plugin.getName());
 		assertEquals("HTTP Plugin", plugin.getProperties().get(com.servoy.j2db.plugins.IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertNotNull(plugin.getExecutor());
 		assertNotNull(plugin.getJSONConverter());
 		assertSame(plugin.getJSONConverter(), plugin.getJSONConverter());

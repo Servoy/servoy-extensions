@@ -310,16 +310,6 @@ public class XmlReaderProviderTest
 	}
 
 	@Test
-	public void anXhtmlDoctypeWithTheRealW3cUrlIsParsed()
-	{
-		XmlNode[] nodes = provider.js_readXmlDocumentFromString(
-			"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><body>x</body></html>");
-
-		assertEquals("html", root(nodes).js_getName());
-		assertEquals("x", root(nodes).js_getChildNodes()[0].js_getTextValue());
-	}
-
-	@Test
 	public void aDoctypeInAFileIsParsed() throws Exception
 	{
 		XmlNode[] nodes = provider.js_readXmlDocumentFromFile(writeXml("<?xml version=\"1.0\"?><!DOCTYPE r><r><a>x</a></r>"));

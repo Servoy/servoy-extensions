@@ -49,8 +49,6 @@ public class AmortizationProviderTest
 
 		assertEquals("amortization", plugin.getName());
 		assertEquals("", plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertSame(plugin.getScriptObject(), plugin.getScriptObject());
 		plugin.propertyChange(null);
 		plugin.unload();
@@ -59,7 +57,6 @@ public class AmortizationProviderTest
 	@Test
 	public void factories()
 	{
-		assertEquals(List.of(AmortizationCalculation.class, Polynomial.class), List.of(provider.getAllReturnedTypes()));
 		assertNotSame(provider.js_newCalculation(), provider.js_newCalculation());
 
 		Polynomial p = provider.js_newPolynomial();

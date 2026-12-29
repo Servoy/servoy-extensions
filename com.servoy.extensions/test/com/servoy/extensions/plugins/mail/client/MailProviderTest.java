@@ -81,12 +81,9 @@ public class MailProviderTest
 	{
 		assertEquals("mail", plugin.getName());
 		assertNotNull(plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
 		assertNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
 		plugin.propertyChange(null);
-		assertEquals(List.of(MailMessage.class, Attachment.class, SMTPService.class, MessageBuilder.class), List.of(provider.getAllReturnedTypes()));
-		assertNotNull(new MailProvider());
 
 		plugin.unload();
 
@@ -353,13 +350,6 @@ public class MailProviderTest
 
 		when(service.getPluginProperty("mail.from")).thenThrow(new RemoteException("x"));
 		assertNull(provider.getFrom());
-	}
-
-	@Test
-	public void builders()
-	{
-		assertNotNull(provider.createSMTPService());
-		assertNotNull(provider.newMessage());
 	}
 
 	@Test

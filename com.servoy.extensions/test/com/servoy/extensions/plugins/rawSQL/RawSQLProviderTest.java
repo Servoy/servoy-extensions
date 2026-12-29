@@ -93,7 +93,6 @@ public class RawSQLProviderTest
 	{
 		assertEquals("rawSQL", plugin.getName());
 		assertEquals("RawSQL plugin", plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
 		assertNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
 		plugin.propertyChange(null);

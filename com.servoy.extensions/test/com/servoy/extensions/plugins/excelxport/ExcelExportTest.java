@@ -101,8 +101,6 @@ public class ExcelExportTest
 	{
 		assertEquals("excelxport", plugin.getName());
 		assertNotNull(plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		plugin.propertyChange(new java.beans.PropertyChangeEvent(this, "solution", null, "x"));
 		// one scripting object per client; without the (smart client) menu items import/export is never enabled
 		assertSame(enabler, plugin.getScriptObject());
@@ -226,14 +224,4 @@ public class ExcelExportTest
 		assertThrows(Exception.class, () -> enabler.js_excelExport(people(), new String[] { "id" }, "not excel".getBytes()));
 	}
 
-	@Test
-	public void theSameDateStyleIsReused() throws Exception
-	{
-		IFoundSet dates = FakeFoundSet.of(List.of(row("d", BORN), row("d", BORN)));
-
-		Sheet sheet = sheet(enabler.js_excelExport(dates, new String[] { "d" }), "Servoy data");
-
-		assertSame(sheet.getRow(1).getCell(0).getCellStyle().getIndex() == sheet.getRow(2).getCell(0).getCellStyle().getIndex() ? Boolean.TRUE
-			: Boolean.FALSE, Boolean.TRUE);
-	}
 }

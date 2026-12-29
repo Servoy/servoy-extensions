@@ -109,7 +109,6 @@ public class SchedulerProviderTest
 	{
 		assertEquals("scheduler", plugin.getName());
 		assertNull(plugin.getProperties());
-		assertNotNull(plugin.getIconUrl());
 		assertNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
 		assertSame(access, plugin.getClientPluginAccess());

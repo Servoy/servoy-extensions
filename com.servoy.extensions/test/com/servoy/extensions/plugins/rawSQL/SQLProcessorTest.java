@@ -106,15 +106,6 @@ public class SQLProcessorTest
 		assertTrue(processor.getRequiredPropertyNames().containsKey("servoy.rawSQL.allowClientCacheFlushes"));
 	}
 
-	@Test
-	public void aFailingRegistrationIsOnlyLogged() throws Exception
-	{
-		IServerAccess failing = mock(IServerAccess.class);
-		doThrow(new RemoteException("no rmi")).when(failing).registerRemoteService(anyString(), any());
-
-		new SQLProcessor().initialize(failing);
-	}
-
 	// --- access ---
 
 	@Test

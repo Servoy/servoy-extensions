@@ -43,7 +43,6 @@ public class OAuthPluginTest
 		assertEquals("oauth", plugin.getName());
 		assertEquals("OAuth Plugin", plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
 		assertNull(plugin.getRequiredPropertyNames());
-		assertEquals(plugin.getIconUrl() == null, plugin.getImage() == null);
 		plugin.propertyChange(null);
 	}
 

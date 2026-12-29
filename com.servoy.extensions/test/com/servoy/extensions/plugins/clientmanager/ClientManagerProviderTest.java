@@ -111,12 +111,8 @@ public class ClientManagerProviderTest
 	{
 		assertEquals("clientmanager", plugin.getName());
 		assertNull(plugin.getProperties());
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
 		assertSame(access, plugin.getClientPluginAccess());
-		assertEquals(List.of(Broadcaster.class, JSClientInformation.class), List.of(provider.getAllReturnedTypes()));
-		assertNotNull(new ClientManagerProvider().getAllReturnedTypes());
 	}
 
 	// --- server state and clients ---

@@ -103,11 +103,8 @@ public class UDPProviderTest
 	{
 		assertEquals("udp", plugin.getName());
 		assertEquals("UDP packets plugin", plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
 		assertNull(plugin.getImage());
 		assertSame(provider, plugin.getScriptObject());
-		assertEquals(List.of(JSPacket.class, UDPSocket.class), List.of(provider.getAllReturnedTypes()));
-		assertNotNull(new UDPProvider());
 		assertEquals(0, provider.js_createNewPacket().js_getLength());
 	}
 

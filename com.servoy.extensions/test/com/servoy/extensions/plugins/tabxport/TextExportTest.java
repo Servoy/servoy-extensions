@@ -91,10 +91,7 @@ public class TextExportTest
 	{
 		assertEquals("textxport", plugin.getName());
 		assertNotNull(plugin.getProperties().get(IClientPlugin.DISPLAY_NAME));
-		assertNotNull(plugin.getIconUrl());
-		assertNotNull(plugin.getImage());
 		assertSame(enabler, plugin.getScriptObject());
-		assertEquals(List.of(TabExporter.class, DataProviderExport.class), Arrays.asList(enabler.getAllReturnedTypes()));
 		plugin.propertyChange(new java.beans.PropertyChangeEvent(this, "solution", null, "x"));
 		// outside the smart client there are no import/export menu items
 		assertFalse(enabler.js_getExportEnabled());

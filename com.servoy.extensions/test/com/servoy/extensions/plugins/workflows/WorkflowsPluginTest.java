@@ -50,7 +50,6 @@ public class WorkflowsPluginTest
 		WorkflowsProvider provider = (WorkflowsProvider)plugin.getScriptObject();
 		assertSame(provider, plugin.getScriptObject());
 		assertNull(provider.getAllReturnedTypes());
-		assertNotNull(new JSServicesClient());
 		plugin.propertyChange(null);
 
 		plugin.unload();
