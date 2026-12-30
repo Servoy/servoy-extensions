@@ -29,7 +29,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.zip.GZIPInputStream;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.hc.client5.http.async.methods.SimpleHttpResponse;
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.Credentials;
@@ -54,6 +53,7 @@ import com.servoy.j2db.scripting.FunctionDefinition;
 import com.servoy.j2db.scripting.IJavaScriptType;
 import com.servoy.j2db.scripting.IScriptable;
 import com.servoy.j2db.util.Debug;
+import com.servoy.j2db.util.Settings;
 import com.servoy.j2db.util.Utils;
 
 /**
@@ -262,7 +262,16 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 						IClientPluginAccess access = httpPlugin.getClientPluginAccess();
 						if (access != null)
 						{
-							callbackArgs[0] = new Response(processResponse(response), method);
+							try
+							{
+								callbackArgs[0] = new Response(processResponse(response), method);
+							}
+							catch (IOException e)
+							{
+								// the response is too large after decompression, this is a failed request
+								failed(e);
+								return;
+							}
 							successFunctionDef.executeAsync(access, callbackArgs);
 						}
 						else
@@ -311,6 +320,11 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 				return new Response(processResponse(response), method);
 
 			}
+			catch (DecompressedSizeException de)
+			{
+				logError(de, userName, workstation, domain);
+				return new Response(de.getMessage());
+			}
 			catch (ExecutionException ee)
 			{
 				return new Response(ee.getMessage());
@@ -327,7 +341,46 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		return null;
 	}
 
-	private SimpleHttpResponse processResponse(SimpleHttpResponse response)
+	/**
+	 * Name of the setting (in MB) that limits the decompressed size of a gzip/deflate response, 0 means no limit.
+	 */
+	static final String MAX_DECOMPRESSED_SIZE_SETTING = "servoy.http.maxdecompressedsize"; //$NON-NLS-1$
+	// the body is decompressed in memory here, so the default is much lower than a disk based limit would be
+	static final long DEFAULT_MAX_DECOMPRESSED_SIZE_MB = 100;
+
+	// the maximum number of bytes a compressed response may expand to, 0 or less is no limit
+	static long getMaxDecompressedSize()
+	{
+		long mb = DEFAULT_MAX_DECOMPRESSED_SIZE_MB;
+		try
+		{
+			mb = Long.parseLong(Settings.getInstance().getProperty(MAX_DECOMPRESSED_SIZE_SETTING, Long.toString(DEFAULT_MAX_DECOMPRESSED_SIZE_MB)).trim());
+		}
+		catch (RuntimeException e)
+		{
+			// not a number, keep the default
+		}
+		return mb * 1024 * 1024;
+	}
+
+	/**
+	 * Thrown when a compressed response expands past the allowed size.
+	 */
+	static final class DecompressedSizeException extends IOException
+	{
+		DecompressedSizeException(String message)
+		{
+			super(message);
+		}
+	}
+
+	private SimpleHttpResponse processResponse(SimpleHttpResponse response) throws IOException
+	{
+		return processResponse(response, getMaxDecompressedSize());
+	}
+
+	// package-private (not private) so that a test in this package can use a small limit
+	SimpleHttpResponse processResponse(SimpleHttpResponse response, long maxDecompressedSize) throws IOException
 	{
 		// Check if the response is compressed
 		Header[] responseHeaders = response.getHeaders();
@@ -351,8 +404,25 @@ public abstract class BaseRequest implements IScriptable, IJavaScriptType
 		try (InputStream responseInputStream = new GZIPInputStream(new ByteArrayInputStream(response.getBodyBytes()));
 			ByteArrayOutputStream outputStream = new ByteArrayOutputStream();)
 		{
-			IOUtils.copy(responseInputStream, outputStream, 2048);
+			// a (malicious) server can send a small body that expands to an enormous size: stop before it fills the memory
+			byte[] buffer = new byte[2048];
+			long total = 0;
+			int len;
+			while ((len = responseInputStream.read(buffer)) > 0)
+			{
+				total += len;
+				if (maxDecompressedSize > 0 && total > maxDecompressedSize)
+				{
+					throw new DecompressedSizeException("The decompressed response is larger than " + maxDecompressedSize + " bytes (setting " +
+						MAX_DECOMPRESSED_SIZE_SETTING + " in MB, 0 is no limit)");
+				}
+				outputStream.write(buffer, 0, len);
+			}
 			response.setBody(outputStream.toByteArray(), response.getContentType());
+		}
+		catch (DecompressedSizeException e)
+		{
+			throw e;
 		}
 		catch (IOException e)
 		{

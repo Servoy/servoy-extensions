@@ -42,6 +42,9 @@ public class UDPProvider implements IScriptable, IReturnedTypesProvider
 	private FunctionDefinition functionDef;
 	private int port;
 	private boolean hasSeenEmpty;//special flag to prevent starting while lastone is processing last packet
+	// upper bound of the receive buffer
+	static final int MAX_BUFFERED_PACKETS = 10000;
+	private boolean fullLogged = false;
 
 	UDPProvider(UDPPlugin plugin)
 	{
@@ -230,6 +233,18 @@ public class UDPProvider implements IScriptable, IReturnedTypesProvider
 		boolean mustTrigger;
 		synchronized (buffer)
 		{
+			if (buffer.size() >= MAX_BUFFERED_PACKETS)
+			{
+				// drop the packet, the solution does not drain the buffer fast enough
+				// (a sender that is faster than the solution must not grow the memory without limit)
+				if (!fullLogged)
+				{
+					fullLogged = true;
+					Debug.warn("The UDP plugin buffer is full (" + MAX_BUFFERED_PACKETS + " packets), dropping received packets until it is drained");
+				}
+				return;
+			}
+			fullLogged = false;
 			buffer.add(new JSPacket(dp));
 			mustTrigger = hasSeenEmpty;
 		}
