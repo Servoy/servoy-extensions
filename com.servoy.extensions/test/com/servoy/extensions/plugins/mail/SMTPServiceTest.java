@@ -133,7 +133,7 @@ public class SMTPServiceTest
 		assertSame(oauth, smtp.getOAuthService());
 		assertEquals("refresh-1", smtp.getRefreshToken());
 		assertEquals(Set.of("mail.smtp.auth=true", "mail.smtp.username=me@x.com", "mail.smtp.password=token-1", "mail.smtp.starttls.enable=true",
-			"mail.smtp.sasl.enable=true", "mail.smtp.sasl.mechanisms=XOAUTH2", "mail.smtp.auth.mechanisms=XOAUTH2", "mail.smtp.auth.login.disable=true",
+			"mail.smtp.starttls.required=true", "mail.smtp.sasl.enable=true", "mail.smtp.sasl.mechanisms=XOAUTH2", "mail.smtp.auth.mechanisms=XOAUTH2", "mail.smtp.auth.login.disable=true",
 			"mail.smtp.auth.plain.disable=true"), sentProperties());
 		verify(oauth, never()).refreshToken();
 	}
