@@ -260,6 +260,50 @@ public class UDPProviderTest
 	}
 
 	@Test
+	public void theReceiveBufferIsLimitedAndFurtherPacketsAreDropped() throws Exception
+	{
+		provider.js_startSocket(0, UDPSocketTest.callback("onPacket"));
+		for (int i = 0; i < UDPProvider.MAX_BUFFERED_PACKETS + 5; i++)
+		{
+			JSPacket packet = provider.js_createNewPacket();
+			packet.js_writeInt(i);
+			provider.js_testPacket(packet);
+		}
+
+		int drained = 0;
+		JSPacket last = null;
+		for (JSPacket p = provider.js_getReceivedPacket(); p != null; p = provider.js_getReceivedPacket())
+		{
+			drained++;
+			last = p;
+		}
+
+		assertEquals(UDPProvider.MAX_BUFFERED_PACKETS, drained);
+		// the packets that fitted are kept, the later ones are the ones that are dropped
+		assertEquals(UDPProvider.MAX_BUFFERED_PACKETS - 1, last.js_readInt());
+	}
+
+	@Test
+	public void afterDrainingAFullBufferNewPacketsAreAcceptedAgain() throws Exception
+	{
+		provider.js_startSocket(0, UDPSocketTest.callback("onPacket"));
+		for (int i = 0; i < UDPProvider.MAX_BUFFERED_PACKETS + 1; i++)
+		{
+			provider.js_testPacket(provider.js_createNewPacket());
+		}
+		while (provider.js_getReceivedPacket() != null)
+		{
+			// drain
+		}
+		JSPacket again = provider.js_createNewPacket();
+		again.js_writeByte(9);
+
+		provider.js_testPacket(again);
+
+		assertEquals(9, provider.js_getReceivedPacket().js_readByte());
+	}
+
+	@Test
 	public void closingTheSolutionStopsTheProviderSocket() throws Exception
 	{
 		provider.js_startSocket(0, UDPSocketTest.callback("onPacket"));
