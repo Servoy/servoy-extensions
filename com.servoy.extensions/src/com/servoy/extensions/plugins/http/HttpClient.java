@@ -139,7 +139,7 @@ public class HttpClient implements IScriptable, IJavaScriptType
 			}
 			else
 			{
-				sslContext = createAllowedCertSSLContext();
+				sslContext = createDefaultSSLContext();
 			}
 
 			// Create and configure the TLS strategy
@@ -251,10 +251,10 @@ public class HttpClient implements IScriptable, IJavaScriptType
 	}
 
 	// package-private (not private) so that HttpClientTest, in this package, can call it directly
-	SSLContext createAllowedCertSSLContext() throws Exception
+	SSLContext createDefaultSSLContext() throws Exception
 	{
-		AllowedCertTrustStrategy allowedCertTrustStrategy = new AllowedCertTrustStrategy();
-		return SSLContexts.custom().loadTrustMaterial(allowedCertTrustStrategy).build();
+		// the default JVM trust store; the per user servoy.ks file is no longer read
+		return SSLContexts.createDefault();
 	}
 
 	private ClientTlsStrategyBuilder createTlsFactory(SSLContext sslContext, HostnameVerifier hostnameVerifier, HttpClientConfig config)

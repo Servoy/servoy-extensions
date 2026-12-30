@@ -26,14 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.beans.PropertyChangeEvent;
-import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.cert.CertificateFactory;
-import java.security.cert.X509Certificate;
-import java.util.Base64;
-import java.util.List;
 
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -52,8 +47,6 @@ import com.servoy.j2db.util.Pair;
  */
 public class HttpPluginTest
 {
-	private static final String PEM = "MIIBRzCB7qADAgECAgkA2QvTDcHy6RYwCgYIKoZIzj0EAwMwFzEVMBMGA1UEAxMMdGVzdC5leGFtcGxlMCAXDTI2MTEyNTA4MjUwMVoYDzIxMjYxMTAxMDgyNTAxWjAXMRUwEwYDVQQDEwx0ZXN0LmV4YW1wbGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASsP7noVDCkMx9eMYa/bY1oP/UDjK6uXoDuvTHzYuhGr7NzINVGgRRDa3FM40IsTAEL0Y06acdBNEzJSh7HItr9oyEwHzAdBgNVHQ4EFgQUu1eZLxX+ly0OqQX7tsXhDu5AMWcwCgYIKoZIzj0EAwMDSAAwRQIgTKtUAoAiPYNcVWJL2L9++aUjRC+bQ/XfKIQVRi22UJECIQDgftL1SeQDPlhlehSo/1QmUCUe17eP+xV0aYGlecidLw==";
-
 	private HttpPlugin plugin;
 	private HttpProvider provider;
 
@@ -73,11 +66,6 @@ public class HttpPluginTest
 	public void tearDown() throws Exception
 	{
 		plugin.unload();
-	}
-
-	private static X509Certificate certificate() throws Exception
-	{
-		return (X509Certificate)CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(Base64.getDecoder().decode(PEM)));
 	}
 
 	// --- plugin ---
@@ -171,47 +159,5 @@ public class HttpPluginTest
 		assertNull(HttpProvider.setHttpClientProxy(builder, "http://localhost/", null, null, null, 0));
 		// an invalid url is only logged
 		assertNull(HttpProvider.setHttpClientProxy(builder, "http://bad host/", null, null, null, 0));
-	}
-
-	// --- certificates ---
-
-	@Test
-	public void certificatesHolderMatchesWholeChains() throws Exception
-	{
-		X509Certificate cert = certificate();
-		CertificatesHolder holder = new CertificatesHolder();
-		assertFalse(holder.isValid(new X509Certificate[] { cert }));
-
-		holder.add(new X509Certificate[] { cert });
-
-		assertTrue(holder.isValid(new X509Certificate[] { cert }));
-		assertFalse(holder.isValid(new X509Certificate[] { cert, cert }));
-		holder.add(new X509Certificate[] { cert, cert });
-		assertTrue(holder.isValid(new X509Certificate[] { cert, cert }));
-	}
-
-	@Test
-	public void certificatesHolderComparesEachCertificate() throws Exception
-	{
-		X509Certificate cert = certificate();
-		X509Certificate other = mock(X509Certificate.class);
-		CertificatesHolder holder = new CertificatesHolder();
-		holder.add(new X509Certificate[] { cert, cert });
-
-		assertFalse(holder.isValid(new X509Certificate[] { cert, other }));
-	}
-
-	@Test
-	public void trustStrategyRemembersTheLastChain() throws Exception
-	{
-		AllowedCertTrustStrategy strategy = new AllowedCertTrustStrategy();
-		X509Certificate[] chain = { certificate() };
-
-		// the chain is not in the holder (a fresh one, unless the user accepted exactly this test certificate)
-		assertFalse(strategy.isTrusted(chain, "EC"));
-
-		assertSame(chain, strategy.getAndClearLastCertificates());
-		assertNull(strategy.getAndClearLastCertificates());
-		assertSame(strategy.getCertificatesHolder(), strategy.getCertificatesHolder());
 	}
 }

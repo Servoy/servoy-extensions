@@ -333,6 +333,8 @@ public class RestWSServletTest
 	{
 		method("ws_read", new JSONObject().put("id", 1));
 		parameters.put("q", new String[] { "x" });
+		// without an Origin header no Access-Control-* header is sent, so the CORS headers are asserted for a request with one
+		requestHeaders.put("Origin", "https://app.example");
 
 		call("GET", "/rest_ws/sol/api/1/2");
 
@@ -571,6 +573,7 @@ public class RestWSServletTest
 	{
 		method("ws_read", "x");
 		requestHeaders.put("servoy.nodebug", "true");
+		requestHeaders.put("Origin", "https://app.example");
 
 		call("GET", "/rest_ws/sol/api");
 
@@ -1034,6 +1037,8 @@ public class RestWSServletTest
 		requestHeaders.put("Access-Control-Request-Method", "POST");
 		requestHeaders.put("Access-Control-Request-Headers", "content-type, servoy.nodebug");
 		requestHeaders.put("Origin", "https://app.example");
+		// the origin is listed, so it is echoed (with credentials) instead of *
+		settings.setProperty("rest_ws_allowed_origins", "https://app.example");
 
 		call("OPTIONS", "/rest_ws/sol/api");
 
@@ -1049,6 +1054,8 @@ public class RestWSServletTest
 	{
 		when(scope.get("ws_update")).thenReturn(mock(Function.class));
 		when(scope.get("ws_patch")).thenReturn(mock(Function.class));
+		// the CORS headers are only sent for a request with an Origin header
+		requestHeaders.put("Origin", "https://app.example");
 
 		call("OPTIONS", "/rest_ws/sol/api");
 

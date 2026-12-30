@@ -17,9 +17,12 @@
 package com.servoy.extensions.plugins.rest_ws;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Properties;
+import java.util.Set;
 
 import org.apache.commons.pool2.BaseKeyedPooledObjectFactory;
 import org.apache.commons.pool2.KeyedObjectPool;
@@ -74,6 +77,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	private static final String RELOAD_SOLUTION_AFTER_REQUEST_PROPERTY = "rest_ws_reload_solution_after_request";
 	private static final String USE_JSUPLOAD_OBJECTS_FOR_BINARY_DATA_PROPERTY = "rest_ws_use_jsupload_for_binary_data";
 	private static final String SEND_USER_PROPERTIES_HEADERS = "rest_ws_send_user_properties_headers";
+	private static final String ALLOWED_ORIGINS_PROPERTY = "rest_ws_allowed_origins";
 	private static final Boolean RELOAD_SOLUTION_AFTER_REQUEST_DEFAULT = Boolean.TRUE;
 
 	public static final String WEBSERVICE_NAME = "rest_ws";
@@ -88,6 +92,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	private IServerAccess application;
 	private boolean acceptingRequests = true;
 	private Boolean sendUserPropertiesHeaders = null;
+	private Set<String> allowedOrigins = null;
 
 	public void initialize(IServerAccess app) throws PluginException
 	{
@@ -120,6 +125,12 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 		req.put(SEND_USER_PROPERTIES_HEADERS,
 			"This is a global setting to specify if the user properties are generated as header values on the REST responses. It can also be set in the rest ws plugin ws_* methods. Default is true.");
 
+		req.put(ALLOWED_ORIGINS_PROPERTY,
+			"Comma separated list of origins (scheme, host and port, for example https://app.example.com) that may call the REST web services from a browser (CORS). " +
+				"A listed origin gets Access-Control-Allow-Origin with that origin, Access-Control-Allow-Credentials: true and Vary: Origin. " +
+				"The single entry * allows every origin, but without credentials (no Access-Control-Allow-Credentials header). Default is *. " +
+				"When the request origin is not listed (and * is not listed) or the request has no Origin header, no Access-Control-* headers are sent.");
+
 		// RELOAD_SOLUTION_AFTER_REQUEST_PROPERTY is discouraged so we do not show it in the admin page plugin properties
 
 		return req;
@@ -135,6 +146,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 		shouldReloadSolutionAfterRequest = null;
 		serializerWrapper = null;
 		sendUserPropertiesHeaders = null;
+		allowedOrigins = null;
 		// TODO: clear client pool
 	}
 
@@ -194,6 +206,29 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 			useJSUploadForBinaryData = Boolean.valueOf(application.getSettings().getProperty(USE_JSUPLOAD_OBJECTS_FOR_BINARY_DATA_PROPERTY, "true"));
 		}
 		return useJSUploadForBinaryData.booleanValue();
+	}
+
+	/**
+	 * The origins of the setting rest_ws_allowed_origins (lower case, trimmed, empty entries ignored), read once. Default is the single entry *.
+	 */
+	public synchronized Set<String> getAllowedOrigins()
+	{
+		if (allowedOrigins == null)
+		{
+			Set<String> origins = new LinkedHashSet<>();
+			String property = application.getSettings().getProperty(ALLOWED_ORIGINS_PROPERTY);
+			if (property != null)
+			{
+				for (String origin : property.split(","))
+				{
+					String trimmed = origin.trim();
+					if (!trimmed.isEmpty()) origins.add(trimmed.toLowerCase(Locale.ROOT));
+				}
+			}
+			if (origins.isEmpty()) origins.add("*");
+			allowedOrigins = origins;
+		}
+		return allowedOrigins;
 	}
 
 	public boolean isSendUserPropertiesHeaders()

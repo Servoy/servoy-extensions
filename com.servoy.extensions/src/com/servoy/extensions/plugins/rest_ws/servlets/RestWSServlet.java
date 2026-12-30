@@ -34,8 +34,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -202,6 +203,23 @@ public class RestWSServlet extends HttpServlet
 		super.destroy();
 	}
 
+	/**
+	 * Seam: the CORS decision as a pure method. Returns null when no Access-Control-* header is to be sent (no Origin header, or the origin
+	 * is not listed and * is not listed). Otherwise {Access-Control-Allow-Origin, Access-Control-Allow-Credentials or null, Vary or null}:
+	 * a listed origin (exact, case-insensitive) is echoed with credentials and Vary: Origin, the * entry gives * without credentials and without Vary.
+	 * The entries of allowed are expected trimmed and in lower case.
+	 */
+	static String[] resolveCors(String origin, Set<String> allowed)
+	{
+		if (origin == null || allowed == null) return null;
+		if (allowed.contains(origin.trim().toLowerCase(Locale.ROOT)) && !"*".equals(origin.trim()))
+		{
+			return new String[] { origin, "true", "Origin" };
+		}
+		if (allowed.contains("*")) return new String[] { "*", null, null };
+		return null;
+	}
+
 	@Override
 	protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
 	{
@@ -213,27 +231,33 @@ public class RestWSServlet extends HttpServlet
 
 		RestWSServletResponse restWSServletResponse = new RestWSServletResponse(response);
 
-		restWSServletResponse.setHeader("Access-Control-Allow-Origin", Optional.ofNullable(request.getHeader("Origin")).orElse("*"));
-		restWSServletResponse.setHeader("Access-Control-Max-Age", "1728000");
-		restWSServletResponse.setHeader("Access-Control-Allow-Credentials", "true");
+		// CORS is a browser rule, not authorization: the request is always served, only the Access-Control-* headers depend on the allowed origins
+		String[] cors = resolveCors(request.getHeader("Origin"), plugin.getAllowedOrigins());
+		if (cors != null)
+		{
+			restWSServletResponse.setHeader("Access-Control-Allow-Origin", cors[0]);
+			restWSServletResponse.setHeader("Access-Control-Max-Age", "1728000");
+			if (cors[1] != null) restWSServletResponse.setHeader("Access-Control-Allow-Credentials", cors[1]);
+			if (cors[2] != null) restWSServletResponse.setHeader("Vary", cors[2]);
 
-		if (request.getHeader("Access-Control-Request-Method") != null)
-		{
-			restWSServletResponse.setHeader("Access-Control-Allow-Methods", "GET, DELETE, POST, PUT, OPTIONS");
-		}
+			if (request.getHeader("Access-Control-Request-Method") != null)
+			{
+				restWSServletResponse.setHeader("Access-Control-Allow-Methods", "GET, DELETE, POST, PUT, OPTIONS");
+			}
 
-		if (getNodebugHeadderValue(request))
-		{
-			restWSServletResponse.setHeader("Access-Control-Expose-Headers", WS_NODEBUG_HEADER + ", " + WS_USER_PROPERTIES_HEADER);
-		}
-		else
-		{
-			restWSServletResponse.setHeader("Access-Control-Expose-Headers", WS_USER_PROPERTIES_HEADER);
-		}
-		String value = request.getHeader("Access-Control-Request-Headers");
-		if (value != null)
-		{
-			restWSServletResponse.setHeader("Access-Control-Allow-Headers", value);
+			if (getNodebugHeadderValue(request))
+			{
+				restWSServletResponse.setHeader("Access-Control-Expose-Headers", WS_NODEBUG_HEADER + ", " + WS_USER_PROPERTIES_HEADER);
+			}
+			else
+			{
+				restWSServletResponse.setHeader("Access-Control-Expose-Headers", WS_USER_PROPERTIES_HEADER);
+			}
+			String value = request.getHeader("Access-Control-Request-Headers");
+			if (value != null)
+			{
+				restWSServletResponse.setHeader("Access-Control-Allow-Headers", value);
+			}
 		}
 
 		if (request.getMethod().equals("PATCH"))
@@ -589,8 +613,12 @@ public class RestWSServlet extends HttpServlet
 			{
 				value += ", Allow";
 			}
-			response.setHeader("Access-Control-Allow-Headers", value);
-			response.setHeader("Access-Control-Expose-Headers", value + ", " + WS_NODEBUG_HEADER + ", " + WS_USER_PROPERTIES_HEADER);
+			// only when a CORS origin is allowed, same rule as in service()
+			if (resolveCors(request.getHeader("Origin"), plugin.getAllowedOrigins()) != null)
+			{
+				response.setHeader("Access-Control-Allow-Headers", value);
+				response.setHeader("Access-Control-Expose-Headers", value + ", " + WS_NODEBUG_HEADER + ", " + WS_USER_PROPERTIES_HEADER);
+			}
 			setResponseUserProperties(request, response, client.getPluginAccess());
 		}
 		catch (ExecFailedException e)
