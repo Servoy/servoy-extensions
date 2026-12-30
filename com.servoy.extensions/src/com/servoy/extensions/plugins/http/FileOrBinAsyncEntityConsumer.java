@@ -31,7 +31,9 @@ import org.apache.hc.core5.http.HttpException;
 import org.apache.hc.core5.http.nio.AsyncEntityConsumer;
 import org.apache.hc.core5.http.nio.entity.AbstractBinDataConsumer;
 
+import com.servoy.j2db.util.Debug;
 import com.servoy.j2db.util.Pair;
+import com.servoy.j2db.util.Settings;
 
 /**
  * @author lvostinar
@@ -48,10 +50,42 @@ public class FileOrBinAsyncEntityConsumer extends AbstractBinDataConsumer implem
 	private volatile DeferredFileOutputStream outputStream;
 	private PipedOutputStream pos;
 
+	/**
+	 * Name of the setting (in MB) that limits the decompressed size of a gzip/deflate response, 0 means no limit.
+	 */
+	static final String MAX_DECOMPRESSED_SIZE_SETTING = "servoy.http.maxdecompressedsize"; //$NON-NLS-1$
+	static final long DEFAULT_MAX_DECOMPRESSED_SIZE_MB = 1024;
+
+	// the maximum number of bytes a compressed response may expand to, 0 or less is no limit
+	private final long maxDecompressedSize;
+	// set by the unzip thread when it stopped before the end of the stream, rethrown to the thread that feeds the data
+	private volatile IOException unzipFailure;
+
 
 	public FileOrBinAsyncEntityConsumer()
 	{
+		this(readMaxDecompressedSize());
+	}
+
+	// package-private (not private) so that FileOrBinAsyncEntityConsumerTest, in this package, can use a small limit
+	FileOrBinAsyncEntityConsumer(long maxDecompressedSize)
+	{
 		super();
+		this.maxDecompressedSize = maxDecompressedSize;
+	}
+
+	private static long readMaxDecompressedSize()
+	{
+		long mb = DEFAULT_MAX_DECOMPRESSED_SIZE_MB;
+		try
+		{
+			mb = Long.parseLong(Settings.getInstance().getProperty(MAX_DECOMPRESSED_SIZE_SETTING, Long.toString(DEFAULT_MAX_DECOMPRESSED_SIZE_MB)).trim());
+		}
+		catch (RuntimeException e)
+		{
+			// not a number, keep the default
+		}
+		return mb * 1024 * 1024;
 	}
 
 	@Override
@@ -84,15 +118,25 @@ public class FileOrBinAsyncEntityConsumer extends AbstractBinDataConsumer implem
 					{
 						byte[] buffer = new byte[2048];
 						int len;
+						long total = 0;
 						while ((len = gzipInputStream.read(buffer)) > 0)
 						{
+							total += len;
+							if (maxDecompressedSize > 0 && total > maxDecompressedSize)
+							{
+								// a (malicious) server can send a small body that expands to an enormous size: stop before the temp file fills the disk
+								throw new IOException("The decompressed response is larger than " + maxDecompressedSize + " bytes (setting " +
+									MAX_DECOMPRESSED_SIZE_SETTING + " in MB, 0 is no limit)");
+							}
 							outputStream.write(buffer, 0, len);
 						}
 						this.outputStream.close();
 					}
 					catch (IOException e)
 					{
-						e.printStackTrace();
+						// closing the pipe (try with resources) makes the writing side fail too, the failure is rethrown at the end of the stream
+						unzipFailure = e;
+						Debug.error("Could not decompress the http response", e);
 					}
 				});
 				unzipThread.start();
@@ -121,6 +165,11 @@ public class FileOrBinAsyncEntityConsumer extends AbstractBinDataConsumer implem
 				}
 				catch (InterruptedException e)
 				{
+				}
+				IOException failure = unzipFailure;
+				if (failure != null)
+				{
+					throw failure;
 				}
 			}
 			else outputStream.flush();

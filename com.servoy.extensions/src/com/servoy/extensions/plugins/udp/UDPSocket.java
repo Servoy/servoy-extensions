@@ -54,6 +54,11 @@ public class UDPSocket implements IScriptable, IJavaScriptType
 	private volatile List<JSPacket> buffer = new LinkedList<JSPacket>();
 	private volatile boolean hasSeenEmpty = true;
 
+	// package-private (not private) so that UDPSocketTest, in this package, can read it
+	// upper bound of the receive buffer: a sender that is faster than the solution drains it must not grow the memory without limit
+	static final int MAX_BUFFERED_PACKETS = 10000;
+	private volatile boolean fullLogged = false;
+
 	/**
 	 * @param socket
 	 */
@@ -227,6 +232,17 @@ public class UDPSocket implements IScriptable, IJavaScriptType
 		boolean mustTrigger;
 		synchronized (buffer)
 		{
+			if (buffer.size() >= MAX_BUFFERED_PACKETS)
+			{
+				// drop the packet, the solution does not drain the buffer fast enough
+				if (!fullLogged)
+				{
+					fullLogged = true;
+					LOG.warn("The UDPSocket buffer is full (" + MAX_BUFFERED_PACKETS + " packets), dropping received packets until it is drained");
+				}
+				return;
+			}
+			fullLogged = false;
 			buffer.add(new JSPacket(packet));
 			mustTrigger = hasSeenEmpty;
 			hasSeenEmpty = false;
