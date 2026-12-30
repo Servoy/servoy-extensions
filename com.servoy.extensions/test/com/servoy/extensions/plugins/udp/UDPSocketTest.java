@@ -180,6 +180,48 @@ public class UDPSocketTest
 	}
 
 	@Test
+	public void theReceiveBufferIsLimitedAndFurtherPacketsAreDropped() throws Exception
+	{
+		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);
+		udp.start(callback("onPacket"));
+
+		for (int i = 0; i < UDPSocket.MAX_BUFFERED_PACKETS + 5; i++)
+		{
+			udp.testPacket(packet("p" + i));
+		}
+
+		int drained = 0;
+		JSPacket last = null;
+		for (JSPacket p = udp.getReceivedPacket(); p != null; p = udp.getReceivedPacket())
+		{
+			drained++;
+			last = p;
+		}
+		assertEquals(UDPSocket.MAX_BUFFERED_PACKETS, drained);
+		// the packets that fitted are kept, the later ones are the ones that are dropped
+		assertEquals("p" + (UDPSocket.MAX_BUFFERED_PACKETS - 1), last.js_readUTF());
+	}
+
+	@Test
+	public void afterDrainingAFullBufferNewPacketsAreAcceptedAgain() throws Exception
+	{
+		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);
+		udp.start(callback("onPacket"));
+		for (int i = 0; i < UDPSocket.MAX_BUFFERED_PACKETS + 1; i++)
+		{
+			udp.testPacket(packet("x"));
+		}
+		while (udp.getReceivedPacket() != null)
+		{
+			// drain
+		}
+
+		udp.testPacket(packet("again"));
+
+		assertEquals("again", udp.getReceivedPacket().js_readUTF());
+	}
+
+	@Test
 	public void theCallbackGetsTheSocket() throws Exception
 	{
 		UDPSocket udp = new UDPSocket(new FakeDatagramSocket(), plugin);

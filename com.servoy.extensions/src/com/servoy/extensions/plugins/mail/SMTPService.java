@@ -252,6 +252,8 @@ public class SMTPService implements IScriptable
 		}
 		props.put("mail.smtp.username", _from);
 		props.put("mail.smtp.starttls.enable", "true");
+		// the access token is sent as the password: never fall back to plaintext when STARTTLS is not offered or is stripped
+		props.put("mail.smtp.starttls.required", "true");
 		props.put("mail.smtp.sasl.enable", "true");
 		props.put("mail.smtp.sasl.mechanisms", "XOAUTH2");
 		props.put("mail.smtp.auth.mechanisms", "XOAUTH2");
