@@ -145,6 +145,8 @@ public class DataNotifyBroadCaster implements IServerPlugin
 							sslKeyStore.load(is, keystorePassword.toCharArray());
 							kmf.init(sslKeyStore, keystorePassword.toCharArray());
 							ctx.init(kmf.getKeyManagers(), null, null);
+							// use the keystore based context for the connection, else the connection would not use TLS at all
+							factory.useSslProtocol(ctx);
 
 							boolean hostnameVerification = Boolean.valueOf(app.getSettings().getProperty("amqpbroadcaster.hostnameverification", "false")).booleanValue();
 							if (hostnameVerification)
