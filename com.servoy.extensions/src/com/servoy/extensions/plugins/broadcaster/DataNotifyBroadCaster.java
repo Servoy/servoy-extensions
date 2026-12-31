@@ -146,10 +146,12 @@ public class DataNotifyBroadCaster implements IServerPlugin
 							kmf.init(sslKeyStore, keystorePassword.toCharArray());
 							ctx.init(kmf.getKeyManagers(), null, null);
 
-							if (Boolean.valueOf(app.getSettings().getProperty("amqpbroadcaster.hostnameverification", "false")).booleanValue())
+							boolean hostnameVerification = Boolean.valueOf(app.getSettings().getProperty("amqpbroadcaster.hostnameverification", "false")).booleanValue();
+							if (hostnameVerification)
 							{
 								factory.enableHostnameVerification();
 							}
+							warnAboutHostnameVerification(true, hostnameVerification, true);
 						}
 						catch (IOException | CertificateException | UnrecoverableKeyException | KeyManagementException e)
 						{
@@ -174,10 +176,12 @@ public class DataNotifyBroadCaster implements IServerPlugin
 						" without a keystore, because now keystore path and password where set");
 					factory.useSslProtocol(tlsProtocols);
 
-					if (Boolean.valueOf(app.getSettings().getProperty("amqpbroadcaster.hostnameverification", "false")).booleanValue())
+					boolean hostnameVerification = Boolean.valueOf(app.getSettings().getProperty("amqpbroadcaster.hostnameverification", "false")).booleanValue();
+					if (hostnameVerification)
 					{
 						factory.enableHostnameVerification();
 					}
+					warnAboutHostnameVerification(true, hostnameVerification, false);
 				}
 				catch (Exception e)
 				{
@@ -322,6 +326,40 @@ public class DataNotifyBroadCaster implements IServerPlugin
 		return null;
 	}
 
+	/**
+	 * Seam: decides, without a broker or a logger, whether the "host name is not verified" warning is due.
+	 * The warning is only for TLS connections that do not verify the server host name.
+	 */
+	static boolean shouldWarnAboutHostnameVerification(boolean tlsEnabled, boolean verificationEnabled)
+	{
+		return tlsEnabled && !verificationEnabled;
+	}
+
+	/**
+	 * Seam: builds the warning text (null when no warning is due), so it can be checked without capturing the log.
+	 * Without a keystore RabbitMQ's useSslProtocol(String) trusts every certificate, which the text also says.
+	 */
+	static String getHostnameVerificationWarning(boolean tlsEnabled, boolean verificationEnabled, boolean withKeystore)
+	{
+		if (!shouldWarnAboutHostnameVerification(tlsEnabled, verificationEnabled)) return null;
+		String message = "Rabbit broadcaster: TLS is enabled but the server certificate host name is not verified (amqpbroadcaster.hostnameverification is not true), " +
+			"set amqpbroadcaster.hostnameverification=true to verify it.";
+		if (!withKeystore)
+		{
+			message += " Without a keystore the certificate chain is not validated either (all certificates are trusted), so host name verification alone does not make the connection safe.";
+		}
+		return message;
+	}
+
+	/**
+	 * Seam: emits the warning of {@link #getHostnameVerificationWarning(boolean, boolean, boolean)} through Debug.
+	 */
+	void warnAboutHostnameVerification(boolean tlsEnabled, boolean verificationEnabled, boolean withKeystore)
+	{
+		String message = getHostnameVerificationWarning(tlsEnabled, verificationEnabled, withKeystore);
+		if (message != null) Debug.warn(message);
+	}
+
 	@Override
 	public Map<String, String> getRequiredPropertyNames()
 	{
@@ -344,7 +382,7 @@ public class DataNotifyBroadCaster implements IServerPlugin
 		req.put("amqpbroadcaster.tlsprotocols",
 			"When set this will enabled TLS communication over the given protocol like TLSv1.2 or TLSv1.3. WARNING: Without a keystore this will not verify the certificates only enable tls communication");
 		req.put("amqpbroadcaster.hostnameverification",
-			"When set to true this will enable the hostname verification for the TLS conncetions (TLS must be enabled) (default false)");
+			"When set to true this will enable the hostname verification for the TLS conncetions (TLS must be enabled) (default false, recommended true when TLS is used; the default stays false so existing setups with certificates that do not match the host name keep working, a warning is logged when TLS is on and this is not true)");
 		return req;
 	}
 

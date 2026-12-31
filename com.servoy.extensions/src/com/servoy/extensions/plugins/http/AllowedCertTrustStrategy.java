@@ -70,30 +70,52 @@ class AllowedCertTrustStrategy implements TrustStrategy
 			File file = new File(System.getProperty("user.home"), J2DBGlobals.CLIENT_LOCAL_DIR + "servoy.ks"); //$NON-NLS-1$//$NON-NLS-2$
 			if (file.exists())
 			{
-				ObjectInputStream ois = null;
-				try
-				{
-					ois = new ObjectInputStream(new BufferedInputStream(new FileInputStream(file)));
-					holder = (CertificatesHolder)ois.readObject();
-				}
-				catch (Exception e)
-				{
-					Debug.error(e);
-				}
-				finally
-				{
-					try
-					{
-						if (ois != null) ois.close();
-					}
-					catch (Exception e)
-					{
-					}
-				}
+				holder = readCertificatesHolder(file);
 			}
 			if (holder == null) holder = new CertificatesHolder();
 		}
 		return holder;
+	}
+
+	/**
+	 * Reads the servoy.ks file through the exact-name {@link CertificatesObjectInputFilter}. Fail closed: a rejected class, a broken
+	 * file or any other error gives null (the caller then uses an empty holder) and is logged with the file path only, never the content.
+	 * The file is never deleted or rewritten here. Package-private so it can be called with another file.
+	 */
+	static CertificatesHolder readCertificatesHolder(File file)
+	{
+		long length = file.length();
+		if (length <= 0 || length > CertificatesObjectInputFilter.MAX_FILE_LENGTH)
+		{
+			Debug.error("Could not read the allowed certificates file " + file.getAbsolutePath() + ", its size is not valid, no certificates are trusted from it"); //$NON-NLS-1$//$NON-NLS-2$
+			return null;
+		}
+		ObjectInputStream ois = null;
+		try
+		{
+			ois = new ObjectInputStream(new BufferedInputStream(new FileInputStream(file)));
+			ois.setObjectInputFilter(new CertificatesObjectInputFilter(length));
+			Object read = ois.readObject();
+			if (read instanceof CertificatesHolder) return (CertificatesHolder)read;
+			Debug.error("Could not read the allowed certificates file " + file.getAbsolutePath() + ", it does not hold certificates, no certificates are trusted from it"); //$NON-NLS-1$//$NON-NLS-2$
+			return null;
+		}
+		catch (Exception e)
+		{
+			Debug.error("Could not read the allowed certificates file " + file.getAbsolutePath() + " (" + e.getClass().getName() + //$NON-NLS-1$//$NON-NLS-2$
+				"), no certificates are trusted from it"); //$NON-NLS-1$
+			return null;
+		}
+		finally
+		{
+			try
+			{
+				if (ois != null) ois.close();
+			}
+			catch (Exception e)
+			{
+			}
+		}
 	}
 
 	public void add(X509Certificate[] certificates)
