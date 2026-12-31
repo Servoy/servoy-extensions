@@ -63,6 +63,9 @@ public class PDFFormsPlugin implements IServerPlugin
 		HashMap req = new HashMap();
 		req.put(PDFServlet.SERVER_NAME_PROPERTY, "The name of the server to locate the required pdf_form_values,pdf_templates,pdf_actions SQL tabels"); //$NON-NLS-1$
 		req.put(PDFServlet.TEMPLATE_LOCATION_PROPERTY, "The url to retrieve the pdf templates(using file name from database)"); //$NON-NLS-1$
+		req.put(PDFServlet.ALLOWED_TEMPLATE_LOCATIONS_PROPERTY,
+			"Comma separated list of url prefixes that the request parameter overrideTemplateLocation may point to, for example https://templates.example.com/pdf. Empty (default): only this server's own template urls and " +
+				PDFServlet.TEMPLATE_LOCATION_PROPERTY + " are accepted, any other value is refused with HTTP 400. Prefixes are matched on a path boundary."); //$NON-NLS-1$
 		return req;
 	}
 

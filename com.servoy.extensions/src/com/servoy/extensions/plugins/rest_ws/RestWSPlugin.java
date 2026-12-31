@@ -17,9 +17,12 @@
 package com.servoy.extensions.plugins.rest_ws;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.servlet.http.HttpServletResponse;
 
@@ -73,6 +76,7 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	private static final String RELOAD_SOLUTION_AFTER_REQUEST_PROPERTY = "rest_ws_reload_solution_after_request";
 	private static final String USE_JSUPLOAD_OBJECTS_FOR_BINARY_DATA_PROPERTY = "rest_ws_use_jsupload_for_binary_data";
 	private static final String SEND_USER_PROPERTIES_HEADERS = "rest_ws_send_user_properties_headers";
+	private static final String ALLOWED_ORIGINS_PROPERTY = "rest_ws_allowed_origins";
 	private static final Boolean RELOAD_SOLUTION_AFTER_REQUEST_DEFAULT = Boolean.TRUE;
 
 	public static final String WEBSERVICE_NAME = "rest_ws";
@@ -87,6 +91,9 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 	private IServerAccess application;
 	private boolean acceptingRequests = true;
 	private Boolean sendUserPropertiesHeaders = null;
+	// null when rest_ws_allowed_origins is not configured (previous CORS behaviour), see getAllowedOrigins()
+	private Set<String> allowedOrigins = null;
+	private boolean allowedOriginsRead = false;
 
 	public void initialize(IServerAccess app) throws PluginException
 	{
@@ -124,6 +131,13 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 		req.put(SEND_USER_PROPERTIES_HEADERS,
 			"This is a global setting to specify if the user properties are generated as header values on the REST responses. It can also be set in the rest ws plugin ws_* methods. Default is true.");
 
+		req.put(ALLOWED_ORIGINS_PROPERTY,
+			"Comma separated list of origins (scheme, host and port, for example https://app.example.com) that may call the REST web services from a browser (CORS). " +
+				"Empty (default): the previous behaviour stays, every request gets Access-Control-Allow-Origin with the request origin (or * without an Origin header) and Access-Control-Allow-Credentials: true. " +
+				"Recommended: list the origins of your browser clients. When set, a listed origin gets Access-Control-Allow-Origin with that origin, Access-Control-Allow-Credentials: true and Vary: Origin; " +
+				"the single entry * allows every other origin, but without credentials (no Access-Control-Allow-Credentials header); " +
+				"when the request origin is not listed (and * is not listed) or the request has no Origin header, no Access-Control-* headers are sent.");
+
 		// RELOAD_SOLUTION_AFTER_REQUEST_PROPERTY is discouraged so we do not show it in the admin page plugin properties
 
 		return req;
@@ -139,6 +153,11 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 		shouldReloadSolutionAfterRequest = null;
 		serializerWrapper = null;
 		sendUserPropertiesHeaders = null;
+		synchronized (this)
+		{
+			allowedOrigins = null;
+			allowedOriginsRead = false;
+		}
 		// TODO: clear client pool
 	}
 
@@ -198,6 +217,30 @@ public class RestWSPlugin implements IServerPlugin, IPreShutdownListener
 			useJSUploadForBinaryData = Boolean.valueOf(application.getSettings().getProperty(USE_JSUPLOAD_OBJECTS_FOR_BINARY_DATA_PROPERTY, "true"));
 		}
 		return useJSUploadForBinaryData.booleanValue();
+	}
+
+	/**
+	 * The origins of the setting rest_ws_allowed_origins (lower case, trimmed, empty entries ignored), read once.
+	 * Returns null when the setting is not configured (unset, empty or only empty entries): then the previous CORS behaviour stays.
+	 */
+	public synchronized Set<String> getAllowedOrigins()
+	{
+		if (!allowedOriginsRead)
+		{
+			Set<String> origins = new LinkedHashSet<>();
+			String property = application.getSettings().getProperty(ALLOWED_ORIGINS_PROPERTY);
+			if (property != null)
+			{
+				for (String origin : property.split(","))
+				{
+					String trimmed = origin.trim();
+					if (!trimmed.isEmpty()) origins.add(trimmed.toLowerCase(Locale.ROOT));
+				}
+			}
+			allowedOrigins = origins.isEmpty() ? null : origins;
+			allowedOriginsRead = true;
+		}
+		return allowedOrigins;
 	}
 
 	public boolean isSendUserPropertiesHeaders()
