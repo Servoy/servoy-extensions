@@ -185,12 +185,12 @@ public class HttpClientTest
 	}
 
 	@Test
-	public void trustAllAndAllowedCertContextsAreCreated() throws Exception
+	public void trustAllAndDefaultContextsAreCreated() throws Exception
 	{
 		HttpClient client = client(null);
 
 		assertInstanceOf(SSLContext.class, invoke(client, "createTrustAllSSLContext", new Class[0]));
-		assertInstanceOf(SSLContext.class, invoke(client, "createAllowedCertSSLContext", new Class[0]));
+		assertInstanceOf(SSLContext.class, invoke(client, "createDefaultSSLContext", new Class[0]));
 		assertNotNull(client.createFactoryForJava11());
 	}
 
