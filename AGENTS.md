@@ -106,102 +106,19 @@ is expected, not a setup bug. Two consequences:
 
 ---
 
-## 5. Prioritize Eclipse MCP Tools Over Standard Tools
+## 5. Eclipse MCP Tools
 
-This workspace is a multi-project Eclipse environment, so **always prioritize Eclipse-specific
-MCP/PDE tools** over general-purpose command-line or filesystem tools, to keep the Eclipse
-index, builder and classpath in sync.
+Eclipse MCP tool rules (Code Mode via `execute`, studying Java with the JDT tools, `eclipse-coder` for writes, compile and quick-fix loop, `eclipse-git` usage, build/log/console, running tests, navigation): `servoy-eclipse/opencode_instructions/eclipse-tools.md`, loaded via `/install-skills`; read it if it is not in your instructions. What follows is specific to this repo.
 
-### ⚠️ Everything runs through Code Mode — READ THIS FIRST
-
-The Eclipse MCP servers (`eclipse-coder`, `eclipse-ide`, `eclipse-git`, `eclipse-pde`,
-`eclipse-runner`, `eclipse-context`) and the other MCP tools (`memory`, `time`) are exposed
-**only through Code Mode**. There is **no direct top-level tool** for any of them.
-
-- To call any Eclipse/MCP tool you MUST write JavaScript inside the **`execute`** tool and call
-  it by its exact catalog `path`, using bracket notation:
-  `await tools["eclipse-coder"].replaceString({ ... })`,
-  `await tools["eclipse-ide"].getCompilationErrors({ ... })`,
-  `await tools["eclipse-git"].gitStatus({ ... })`.
-- **NEVER** call these as if they were plain tools (e.g. `eclipse-coder_replaceString` or
-  `tools.eclipse_ide.getCompilationErrors`). Those names do not exist in Code Mode; the call
-  fails with *"No tool named … is currently available."* When that happens, do **not** fall back
-  to the built-in `edit`/`write` — fix the call by wrapping it in `execute` with the bracket form.
-- The Code Mode catalog is **partial**. If a tool is not shown, find it with `search(...)`
-  **inside** an `execute` script (synchronous — call it without `await`), then call it by the
-  returned `path`. Do not guess tool names.
-- Throughout this document, a tool written as `eclipse-coder_replaceString` is shorthand for
-  `tools["eclipse-coder"].replaceString(...)` called via `execute`.
-
-**The only tools called directly (not through Code Mode):** the built-in `read`, `grep`, `glob`
-and `shell`. Everything else goes through `execute`.
-
-**Every file inside an Eclipse workspace project MUST be edited through the `eclipse-coder`
-tools**, never the built-in `edit`/`write` (they write behind Eclipse's back and desync the
-editor, JDT model and undo history). This is a hard rule.
-
-- **File Reading:** `tools["eclipse-ide"].readProjectResource` (plus `getSource`,
-  `getFilteredSource`, `getMethodSource`, `getClassOutline`) instead of the generic `read` tool.
-- **File Writing & Creating:** `tools["eclipse-coder"].createFile` / `replaceFileContent`
-  instead of the generic `write` tool.
-- **File Editing:** `tools["eclipse-coder"].applyPatch`, `insertIntoFile`, `replaceString`,
-  `applyTextEdits` or `deleteLinesInFile` instead of the generic `edit` tool.
-- **File / Class Searching:** `tools["eclipse-ide"].fileSearch`, `fileSearchRegExp`,
-  `searchTypes`, `searchMethods` instead of generic `grep`/`glob` for Java facts.
-- **Git Operations:** `tools["eclipse-git"]` (`gitStatus`, `gitDiff`, `gitAdd`, `gitRemove` (stage a
-  deletion), `gitCommit`, …) instead of shell `git` where practical.
-- **Testing:** `tools["eclipse-ide"].runJUnitTests` (discover with `findTestClasses`) over shell
-  test commands. (The main module's `mvn` build is heavy and, see §3, often not resolvable
-  locally.) `listTestRuns` and `getTestRunResults` (`runId` or `file`) re-read the results of
-  earlier runs without re-running. `findTestNGTests`/`runTestNGTests` exist but this repo uses
-  JUnit 6 only.
-- **Edit safety parameters (`eclipse-coder`):** `replaceString`, `applyPatch`, `applyTextEdits`,
-  `insertIntoFile`, `deleteLinesInFile`, `replaceFileContent` and `normalizeLineDelimiters` accept
-  `preview` (show the result without writing it) and `expectedModificationStamp` (the edit is
-  rejected if the file changed since you read it, so it will not overwrite a concurrent edit by the
-  user or another tool). `applyPatch` also accepts `showDialog`. When `oldString` of `replaceString`
-  occurs more than once, narrow it with `startLine`/`endLine` or pick a match with
-  `occurrence`/`occurrenceIndex`.
-- **Editor / project state:** `getCurrentlyOpenedFile`, `getEditorSelection`, `openFile` (open a file
-  at a line/column), `listProjects`, `openProject`, `closeProject`, `deleteProject` (destructive:
-  ask first).
-
-### Build, problems and logs (`eclipse-ide`)
-
-- **Build:** `buildWorkspace` (`buildKind`, optional `refreshBeforeBuild`) builds the workspace and
-  reports problems; `cleanProjects` cleans and rebuilds the named projects.
-- **Only the new problems:** call `markProblems` before your change, then `getCompilationErrors`
-  with `sinceMark: true` to see just the problems introduced since the mark.
-- **Eclipse error log:** `getErrorLogStatus`, `markErrorLog` then `getErrorLog` with
-  `sinceMark: true` (`severity`, `includeStack` filter), `clearErrorLog`. Mark before launching or
-  testing, then read the log to catch exceptions the Developer logged.
-- **Console:** `getConsoleOutput` (`consoleName`, `maxLines`, `includeAllConsoles`) reads console
-  output of launched applications and Maven builds.
-- **Export:** `exportJar` (`projectNames`, `outputPath`) exports projects to a jar.
-
-The repo root itself is an Eclipse project (**`servoy-extensions`**, a plain project with no
-Java nature — it just holds the reactor `pom.xml`, `Jenkinsfile`, this file, `docs/`,
-`opencode.json` and `.opencode/`), and `com.servoy.extensions` is imported as its own
-Eclipse project. So **every file in this checkout lives inside some Eclipse project** — edit
-through the `eclipse-coder` tools so the IDE stays in sync. For the root-level files use
-`projectName: "servoy-extensions"` (e.g.
-`readProjectResource`/`replaceString` on `AGENTS.md`, `pom.xml`, `Jenkinsfile`). The built-in
-`edit`/`write` are a last resort only for a path that is genuinely outside every imported
-project; when in doubt, use `eclipse-coder`.
+- The main module's `mvn` build is heavy and, see §3, often not resolvable locally: run tests with `runJUnitTests` instead.
+- `findTestNGTests`/`runTestNGTests` exist but this repo uses JUnit 6 only.
+- The repo root itself is an Eclipse project (**`servoy-extensions`**, a plain project with no Java nature; it just holds the reactor `pom.xml`, `Jenkinsfile`, this file, `docs/`, `opencode.json` and `.opencode/`), and `com.servoy.extensions` is imported as its own Eclipse project. So **every file in this checkout lives inside some Eclipse project**: edit through the `eclipse-coder` tools so the IDE stays in sync. For the root-level files use `projectName: "servoy-extensions"` (e.g. `readProjectResource`/`replaceString` on `AGENTS.md`, `pom.xml`, `Jenkinsfile`). The built-in `edit`/`write` are a last resort only for a path that is genuinely outside every imported project; when in doubt, use `eclipse-coder`.
 
 ---
 
 ## 6. Post-Modification Compilation & Quick-Fix Loop
 
-After any code change via the Eclipse MCP tools, run a self-verification loop:
-
-1. **Check for errors:** `tools["eclipse-ide"].getCompilationErrors(...)` scoped to the touched
-   project(s). Pair it with an earlier `markProblems` and `sinceMark: true` to isolate your own
-   errors.
-2. **Review quick fixes** on any reported marker.
-3. **Apply quick fixes** that are safe via `tools["eclipse-ide"].executeQuickFix` (`markerId` +
-   `proposalIndex`).
-4. **Re-check** until the workspace is clean. Zero compilation errors must remain.
+After any code change, run the compile and quick-fix loop from the shared Eclipse MCP rules (see section 5). Zero compilation errors must remain.
 
 ---
 
